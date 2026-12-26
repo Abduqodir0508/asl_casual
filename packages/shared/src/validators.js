@@ -113,16 +113,49 @@ export function validateProductInput(input, { partial = false } = {}) {
   return { valid: errors.length === 0, errors, data };
 }
 
+export function sanitizeText(value, maxLen = 400) {
+  return String(value || '')
+    .replace(/[<>]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, maxLen);
+}
+
+export function isValidUzPhone(phone) {
+  const digits = String(phone || '').replace(/\D/g, '');
+  // Accept +998XXXXXXXXX (12 digits) or 9-digit local number
+  if (digits.length === 12 && digits.startsWith('998')) return true;
+  if (digits.length === 9) return true;
+  return false;
+}
+
 export function validateOrderInput(input) {
   const errors = [];
   const source = ['web', 'miniapp', 'bot'].includes(input.source) ? input.source : 'web';
-  const customer_name = String(input.customer_name || '').trim();
-  const phone = String(input.phone || '').trim();
+  const customer_name = sanitizeText(input.customer_name, 100);
+  const phone = sanitizeText(input.phone, 24);
+  const address = sanitizeText(input.address, 300);
+  const notes = sanitizeText(input.notes, 300);
   const items = Array.isArray(input.items) ? input.items : Array.isArray(input.items_json) ? input.items_json : [];
 
   if (!customer_name || customer_name.length < 2) errors.push('Customer name is required');
-  if (!phone || phone.replace(/\D/g, '').length < 7) errors.push('Valid phone number is required');
+  if (!isValidUzPhone(phone)) errors.push('Please enter a valid +998 phone number');
+  if (source !== 'bot' && (!address || address.length < 5)) {
+    errors.push('Delivery address is required');
+  }
   if (items.length === 0) errors.push('Order must contain at least one item');
+
+  let coordinates = null;
+  if (input.coordinates && typeof input.coordinates === 'object') {
+    const lat = Number(input.coordinates.lat);
+    const lng = Number(input.coordinates.lng);
+    if (Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
+      coordinates = {
+        lat: Number(lat.toFixed(6)),
+        lng: Number(lng.toFixed(6)),
+      };
+    }
+  }
 
   return {
     valid: errors.length === 0,
@@ -131,10 +164,11 @@ export function validateOrderInput(input) {
       source,
       customer_name,
       phone,
-      tg_user_id: input.tg_user_id ? String(input.tg_user_id) : null,
-      tg_username: input.tg_username ? String(input.tg_username) : null,
-      address: String(input.address || '').trim(),
-      notes: String(input.notes || '').trim(),
+      tg_user_id: input.tg_user_id ? String(input.tg_user_id).replace(/[^\d]/g, '') : null,
+      tg_username: input.tg_username ? sanitizeText(input.tg_username, 64) : null,
+      address,
+      coordinates,
+      notes,
       items,
       status: ORDER_STATUSES.includes(input.status) ? input.status : 'new',
     },

@@ -1,5 +1,32 @@
+import crypto from 'node:crypto';
+
 export function getAdminKey() {
   return process.env.ADMIN_API_KEY || 'asl_admin_change_me_2026';
+}
+
+/**
+ * Server-side configurable Telegram admin IDs loaded exclusively from env vars.
+ * Never expose this list in client bundles or unauthenticated API responses.
+ */
+export function getAdminTgIds() {
+  return new Set(
+    String(process.env.ADMIN_TG_IDS || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+  );
+}
+
+export function isAdminTgId(tgUserId) {
+  if (!tgUserId) return false;
+  return getAdminTgIds().has(String(tgUserId).trim());
+}
+
+function safeEqual(a, b) {
+  const bufA = Buffer.from(String(a || ''));
+  const bufB = Buffer.from(String(b || ''));
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
 }
 
 export function isAdminRequest(request) {
@@ -9,7 +36,7 @@ export function isAdminRequest(request) {
   const bearer = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : null;
   const candidate = (headerKey || bearer || '').trim();
   if (!candidate) return false;
-  return candidate === expected;
+  return safeEqual(candidate, expected);
 }
 
 export function unauthorizedResponse() {

@@ -689,6 +689,21 @@ export function AdminPanel() {
                         .map((i) => `${i.title} (${i.size}/${i.color}) ×${i.qty}`)
                         .join(' · ')}
                     </p>
+                    {o.address && (
+                      <p className="text-xs text-mist/70">
+                        📍 {o.address}
+                        {o.coordinates?.lat && o.coordinates?.lng && (
+                          <a
+                            href={`https://maps.google.com/?q=${o.coordinates.lat},${o.coordinates.lng}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="ml-2 text-stone hover:underline font-mono text-[10px]"
+                          >
+                            ({o.coordinates.lat.toFixed(4)}, {o.coordinates.lng.toFixed(4)})
+                          </a>
+                        )}
+                      </p>
+                    )}
                   </div>
 
                   <div className="flex items-center gap-4 shrink-0">

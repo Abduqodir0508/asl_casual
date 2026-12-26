@@ -382,6 +382,12 @@ export function Storefront({ initialProducts = [], initialCategories = [] }) {
             >
               Telegram
             </a>
+            <Link
+              href="/privacy-policy"
+              className="text-xs text-mist/55 hover:text-stone transition-colors"
+            >
+              Maxfiylik siyosati
+            </Link>
           </div>
         </div>
       </footer>

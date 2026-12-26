@@ -709,6 +709,7 @@ export async function createOrder(orderData) {
     tg_user_id: orderData.tg_user_id,
     tg_username: orderData.tg_username,
     address: orderData.address || '',
+    coordinates: orderData.coordinates || null,
     notes: orderData.notes || '',
     items_json: normalizedItems,
     total_uzs: totalUzs,
@@ -813,6 +814,9 @@ async function notifyTelegramAdmins(order) {
     `👤 Mijoz: ${order.customer_name}`,
     `📞 Telefon: ${order.phone}`,
     order.address ? `🏠 Manzil: ${order.address}` : null,
+    order.coordinates?.lat && order.coordinates?.lng
+      ? `🗺 Xarita: https://maps.google.com/?q=${order.coordinates.lat},${order.coordinates.lng}`
+      : null,
     order.notes ? `📝 Izoh: ${order.notes}` : null,
     ``,
     `*Mahsulotlar:*`,

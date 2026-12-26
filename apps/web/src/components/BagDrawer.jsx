@@ -1,9 +1,24 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { X, Minus, Plus, Trash2, Phone, Send, CheckCircle2, ShoppingBag } from 'lucide-react';
+import Link from 'next/link';
+import {
+  X,
+  Minus,
+  Plus,
+  Trash2,
+  Phone,
+  Send,
+  CheckCircle2,
+  ShoppingBag,
+  ShieldCheck,
+  UserCheck,
+  LogIn,
+} from 'lucide-react';
 import { formatUZS, BRAND, t } from '@asl/shared';
 import { useTelegram } from './TelegramProvider';
+import { useAuth } from './AuthProvider';
+import { ToshkentMapPicker } from './ToshkentMapPicker';
 
 export function BagDrawer({
   open,
@@ -15,20 +30,24 @@ export function BagDrawer({
   onClearBag,
 }) {
   const { isMiniApp, tgUser, haptic } = useTelegram();
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('+998 ');
+  const { user, isAuthenticated, openAuthModal } = useAuth();
+
+  const [guestName, setGuestName] = useState('');
+  const [guestPhone, setGuestPhone] = useState('+998 ');
   const [address, setAddress] = useState('');
+  const [coordinates, setCoordinates] = useState(null);
   const [notes, setNotes] = useState('');
+  const [addressError, setAddressError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
   const [createdOrder, setCreatedOrder] = useState(null);
 
   useEffect(() => {
-    if (tgUser && !name) {
+    if (tgUser && !guestName) {
       const fullName = [tgUser.first_name, tgUser.last_name].filter(Boolean).join(' ');
-      if (fullName) setName(fullName);
+      if (fullName) setGuestName(fullName);
     }
-  }, [tgUser, name]);
+  }, [tgUser, guestName]);
 
   const subtotal = items.reduce(
     (sum, item) => sum + Number(item.product.price_uzs) * item.qty,
@@ -39,7 +58,22 @@ export function BagDrawer({
     e.preventDefault();
     if (items.length === 0) return;
 
+    if (!isAuthenticated) {
+      openAuthModal();
+      return;
+    }
+
     setError(null);
+    setAddressError(null);
+
+    const trimmedAddress = address.trim();
+    if (!trimmedAddress || trimmedAddress.length < 5) {
+      const msg = t(lang, 'addressRequiredError');
+      setAddressError(msg);
+      haptic('error');
+      return;
+    }
+
     setSubmitting(true);
 
     try {
@@ -48,9 +82,10 @@ export function BagDrawer({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           source: isMiniApp ? 'miniapp' : 'web',
-          customer_name: name,
-          phone,
-          address,
+          customer_name: user?.name || guestName,
+          phone: user?.phone || guestPhone,
+          address: trimmedAddress,
+          coordinates,
           notes,
           tg_user_id: tgUser?.id || null,
           tg_username: tgUser?.username || null,
@@ -69,6 +104,9 @@ export function BagDrawer({
 
       haptic('success');
       setCreatedOrder(data.order);
+      setAddress('');
+      setCoordinates(null);
+      setNotes('');
       onClearBag?.();
     } catch (err) {
       haptic('error');
@@ -88,8 +126,9 @@ export function BagDrawer({
             lang
           )}`
       ),
+      address ? `Manzil: ${address}` : null,
       `Jami: ${formatUZS(subtotal, lang)}`,
-    ];
+    ].filter(Boolean);
     return `https://t.me/aslcasual_bot?text=${encodeURIComponent(lines.join('\n'))}`;
   };
 
@@ -97,13 +136,11 @@ export function BagDrawer({
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
-      {/* Backdrop */}
       <div
         className="absolute inset-0 bg-black/70 backdrop-blur-sm"
         onClick={onClose}
       />
 
-      {/* Drawer Panel */}
       <aside className="relative z-10 w-full max-w-md bg-obsidian border-l border-slateBorder h-full flex flex-col shadow-monolith">
         {/* Header */}
         <div className="px-6 py-5 border-b border-slateBorder flex items-center justify-between">
@@ -139,12 +176,18 @@ export function BagDrawer({
               <p className="text-sm text-mist/70 max-w-xs mb-6 leading-relaxed">
                 {t(lang, 'orderSuccessSub', { id: createdOrder.id })}
               </p>
-              <div className="w-full bg-charcoal border border-slateBorder rounded-xl p-4 text-left mb-6">
-                <div className="flex justify-between text-xs text-mist/60 mb-1">
+              <div className="w-full bg-charcoal border border-slateBorder rounded-xl p-4 text-left mb-6 space-y-1.5">
+                <div className="flex justify-between text-xs text-mist/60">
                   <span>Order ID</span>
                   <span className="font-mono text-offwhite">{createdOrder.id}</span>
                 </div>
-                <div className="flex justify-between text-sm text-offwhite font-semibold tabular-nums">
+                {createdOrder.address && (
+                  <div className="flex justify-between gap-3 text-xs text-mist/60">
+                    <span className="shrink-0">Manzil</span>
+                    <span className="text-right text-offwhite truncate">{createdOrder.address}</span>
+                  </div>
+                )}
+                <div className="flex justify-between text-sm text-offwhite font-semibold tabular-nums pt-1 border-t border-slateBorder/60">
                   <span>{t(lang, 'subtotal')}</span>
                   <span>{formatUZS(createdOrder.total_uzs, lang)}</span>
                 </div>
@@ -179,11 +222,11 @@ export function BagDrawer({
                     key={item.key}
                     className="flex gap-3.5 bg-charcoal border border-slateBorder rounded-xl p-3"
                   >
-                    <div className="w-16 h-20 rounded-lg overflow-hidden bg-obsidian shrink-0 border border-slateBorder/70">
+                    <div className="w-16 h-20 rounded-lg overflow-hidden bg-black shrink-0 border border-slateBorder/70">
                       <img
-                        src={item.product.images?.[0] || '/products/obsidian-classic.jpg'}
+                        src={item.product.images?.[0] || '/products/asl-wool-stone.jpg'}
                         alt={item.product.title}
-                        className="w-full h-full object-cover"
+                        className="w-full h-full object-contain"
                       />
                     </div>
                     <div className="flex-1 min-w-0 flex flex-col justify-between">
@@ -237,8 +280,12 @@ export function BagDrawer({
                 ))}
               </div>
 
-              {/* Checkout Form */}
-              <form id="asl-checkout-form" onSubmit={handleCheckout} className="space-y-3 pt-4 border-t border-slateBorder">
+              {/* Profile-Driven Checkout Form */}
+              <form
+                id="asl-checkout-form"
+                onSubmit={handleCheckout}
+                className="space-y-4 pt-4 border-t border-slateBorder"
+              >
                 <div>
                   <h3 className="font-serif text-xl text-offwhite">
                     {t(lang, 'checkoutTitle')}
@@ -248,29 +295,55 @@ export function BagDrawer({
                   </p>
                 </div>
 
-                <input
-                  required
-                  type="text"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder={t(lang, 'customerName')}
-                  className="w-full h-11 px-3.5 rounded-xl bg-charcoal border border-slateBorder text-sm text-offwhite placeholder:text-mist/35 focus:outline-none focus:border-stone"
+                {/* Logged-in Profile Badge (NO Name / Phone inputs when authenticated!) */}
+                {isAuthenticated && user ? (
+                  <div className="bg-charcoal border border-stone/35 rounded-xl p-3.5 flex items-start gap-3">
+                    <div className="w-9 h-9 rounded-lg bg-stone/15 border border-stone/35 flex items-center justify-center shrink-0">
+                      <UserCheck className="w-4 h-4 text-stone" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-offwhite truncate">
+                        {user.name}
+                      </p>
+                      <p className="text-xs text-stone tabular-nums">
+                        {user.phone}
+                      </p>
+                      <p className="text-[10px] text-mist/50 mt-0.5">
+                        {t(lang, 'profileAutoFilled')}
+                      </p>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => openAuthModal()}
+                    className="w-full p-3.5 rounded-xl bg-charcoal border border-stone/40 text-left flex items-center gap-3 hover:border-stone transition-colors"
+                  >
+                    <LogIn className="w-4 h-4 text-stone shrink-0" />
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-offwhite">
+                        {lang === 'ru' ? 'Войдите для оформления' : 'Rasmiylashtirish uchun tizimga kiring'}
+                      </p>
+                      <p className="text-[10px] text-mist/55">
+                        {lang === 'ru' ? 'Имя и телефон подтянутся из профиля' : 'Ism va telefon profilingizdan olinadi'}
+                      </p>
+                    </div>
+                  </button>
+                )}
+
+                {/* Mandatory Delivery Address + Dark Toshkent Map Picker */}
+                <ToshkentMapPicker
+                  address={address}
+                  onAddressChange={(val) => {
+                    setAddress(val);
+                    if (addressError && val.trim().length >= 5) setAddressError(null);
+                  }}
+                  coordinates={coordinates}
+                  onCoordinatesChange={setCoordinates}
+                  lang={lang}
+                  error={addressError}
                 />
-                <input
-                  required
-                  type="tel"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder={t(lang, 'customerPhone')}
-                  className="w-full h-11 px-3.5 rounded-xl bg-charcoal border border-slateBorder text-sm text-offwhite tabular-nums placeholder:text-mist/35 focus:outline-none focus:border-stone"
-                />
-                <input
-                  type="text"
-                  value={address}
-                  onChange={(e) => setAddress(e.target.value)}
-                  placeholder={t(lang, 'customerAddress')}
-                  className="w-full h-11 px-3.5 rounded-xl bg-charcoal border border-slateBorder text-sm text-offwhite placeholder:text-mist/35 focus:outline-none focus:border-stone"
-                />
+
                 <textarea
                   rows={2}
                   value={notes}
@@ -310,7 +383,19 @@ export function BagDrawer({
               {submitting ? '...' : t(lang, 'placeOrder')}
             </button>
 
-            <div className="grid grid-cols-2 gap-2">
+            {/* Security & Privacy Policy Badge directly under BUYURTMA BERISH */}
+            <Link
+              href="/privacy-policy"
+              onClick={onClose}
+              className="flex items-center justify-center gap-1.5 text-[10px] text-mist/60 hover:text-stone transition-colors text-center leading-snug"
+            >
+              <ShieldCheck className="w-3.5 h-3.5 text-stone shrink-0" />
+              <span>
+                {t(lang, 'secureCheckoutBadge')} | {t(lang, 'privacyAndTerms')}
+              </span>
+            </Link>
+
+            <div className="grid grid-cols-2 gap-2 pt-1">
               <a
                 href={buildTelegramMessage()}
                 target="_blank"

@@ -1,22 +1,23 @@
 import { createUser, signUserToken } from '@/lib/db';
+import { sanitizeText, isValidUzPhone } from '@asl/shared';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(request) {
   try {
     const body = await request.json();
-    const name = String(body.name || '').trim();
-    const phone = String(body.phone || '').trim();
+    const name = sanitizeText(body.name, 80);
+    const phone = sanitizeText(body.phone, 24);
     const password = String(body.password || '');
 
     if (name.length < 2) {
-      return Response.json({ error: 'Name must be at least 2 characters' }, { status: 400 });
+      return Response.json({ error: 'Ism kamida 2 ta harf bo‘lishi kerak' }, { status: 400 });
     }
-    if (phone.replace(/\D/g, '').length < 7) {
-      return Response.json({ error: 'Please enter a valid phone number' }, { status: 400 });
+    if (!isValidUzPhone(phone)) {
+      return Response.json({ error: 'To‘g‘ri +998 telefon raqamini kiriting' }, { status: 400 });
     }
     if (password.length < 4) {
-      return Response.json({ error: 'Password must be at least 4 characters' }, { status: 400 });
+      return Response.json({ error: 'Parol kamida 4 ta belgi bo‘lishi kerak' }, { status: 400 });
     }
 
     const user = await createUser({ name, phone, password });
