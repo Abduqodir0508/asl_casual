@@ -1,0 +1,65 @@
+'use client';
+
+import { createContext, useContext, useEffect, useState, useCallback } from 'react';
+
+const TelegramContext = createContext({
+  isMiniApp: false,
+  tgUser: null,
+  webApp: null,
+  haptic: () => {},
+});
+
+export function TelegramProvider({ children }) {
+  const [state, setState] = useState({
+    isMiniApp: false,
+    tgUser: null,
+    webApp: null,
+  });
+
+  useEffect(() => {
+    const wa = typeof window !== 'undefined' ? window.Telegram?.WebApp : null;
+    if (!wa) return;
+
+    const isInsideTelegram = Boolean(wa.initData && wa.initData.length > 0);
+    try {
+      wa.ready?.();
+      wa.expand?.();
+      wa.setHeaderColor?.('#0B0C0E');
+      wa.setBackgroundColor?.('#0B0C0E');
+    } catch {
+      // Ignore older Telegram client warnings
+    }
+
+    setState({
+      isMiniApp: isInsideTelegram,
+      tgUser: wa.initDataUnsafe?.user || null,
+      webApp: wa,
+    });
+  }, []);
+
+  const haptic = useCallback(
+    (type = 'light') => {
+      try {
+        if (!state.webApp?.HapticFeedback) return;
+        if (type === 'success' || type === 'error' || type === 'warning') {
+          state.webApp.HapticFeedback.notificationOccurred(type);
+        } else {
+          state.webApp.HapticFeedback.impactOccurred(type);
+        }
+      } catch {
+        // Safe no-op outside Telegram
+      }
+    },
+    [state.webApp]
+  );
+
+  return (
+    <TelegramContext.Provider value={{ ...state, haptic }}>
+      {children}
+    </TelegramContext.Provider>
+  );
+}
+
+export function useTelegram() {
+  return useContext(TelegramContext);
+}

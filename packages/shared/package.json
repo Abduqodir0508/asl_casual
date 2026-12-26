@@ -1,0 +1,14 @@
+{
+  "name": "@asl/shared",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./format": "./src/format.js",
+    "./i18n": "./src/i18n.js",
+    "./validators": "./src/validators.js",
+    "./seed": "./src/seed.js"
+  }
+}

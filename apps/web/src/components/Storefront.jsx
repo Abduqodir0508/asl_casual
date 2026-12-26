@@ -1,0 +1,335 @@
+'use client';
+
+import { useState, useMemo, useEffect } from 'react';
+import Link from 'next/link';
+import { ShoppingBag, Search, Phone, ShieldCheck, Radio } from 'lucide-react';
+import { BRAND, CATEGORIES, t } from '@asl/shared';
+import { ACMonogram } from './ACMonogram';
+import { OuterwearCarousel } from './OuterwearCarousel';
+import { ProductCard } from './ProductCard';
+import { BagDrawer } from './BagDrawer';
+import { useRealtimeProducts } from '@/hooks/useRealtimeProducts';
+import { useTelegram } from './TelegramProvider';
+
+const BAG_STORAGE_KEY = 'asl_casual_bag_v1';
+
+export function Storefront({ initialProducts = [] }) {
+  const { products, loading, connected } = useRealtimeProducts(initialProducts);
+  const { isMiniApp, haptic } = useTelegram();
+
+  const [lang, setLang] = useState('uz');
+  const [category, setCategory] = useState('all');
+  const [search, setSearch] = useState('');
+  const [bagOpen, setBagOpen] = useState(false);
+  const [bag, setBag] = useState([]);
+
+  // Hydrate bag from localStorage
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(BAG_STORAGE_KEY);
+      if (saved) setBag(JSON.parse(saved));
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(BAG_STORAGE_KEY, JSON.stringify(bag));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [bag]);
+
+  const bagCount = bag.reduce((sum, i) => sum + i.qty, 0);
+
+  const featuredProducts = useMemo(() => {
+    const feat = products.filter((p) => p.is_featured);
+    return feat.length >= 2 ? feat : products;
+  }, [products]);
+
+  const filteredProducts = useMemo(() => {
+    return products.filter((p) => {
+      if (category !== 'all' && p.category !== category) return false;
+      if (search.trim()) {
+        const q = search.toLowerCase();
+        return (
+          p.title.toLowerCase().includes(q) ||
+          (p.description || '').toLowerCase().includes(q) ||
+          (p.category || '').toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+  }, [products, category, search]);
+
+  const handleAddToBag = ({ product, size, color }) => {
+    haptic('light');
+    const key = `${product.id}__${size}__${color}`;
+    setBag((prev) => {
+      const existing = prev.find((i) => i.key === key);
+      if (existing) {
+        return prev.map((i) => (i.key === key ? { ...i, qty: i.qty + 1 } : i));
+      }
+      return [...prev, { key, product, size, color, qty: 1 }];
+    });
+  };
+
+  const handleQuickOrder = (payload) => {
+    handleAddToBag(payload);
+    setBagOpen(true);
+  };
+
+  const handleUpdateQty = (key, qty) => {
+    if (qty <= 0) {
+      setBag((prev) => prev.filter((i) => i.key !== key));
+      return;
+    }
+    setBag((prev) => prev.map((i) => (i.key === key ? { ...i, qty } : i)));
+  };
+
+  const handleRemoveItem = (key) => {
+    setBag((prev) => prev.filter((i) => i.key !== key));
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col">
+      {/* Sticky Minimal Luxury Header */}
+      <header className="sticky top-0 z-40 bg-obsidian/85 backdrop-blur-xl border-b border-slateBorder/80">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+          <Link href="/" className="flex items-center gap-3 group shrink-0">
+            <ACMonogram size={36} useImage />
+            <div className="leading-none">
+              <p className="font-serif text-lg sm:text-xl tracking-[0.14em] text-offwhite">
+                {BRAND.name}
+              </p>
+              <p className="hidden sm:block text-[9px] uppercase tracking-[0.26em] text-stone/85 mt-0.5">
+                {isMiniApp ? 'TELEGRAM MINI APP' : t(lang, 'brandTagline')}
+              </p>
+            </div>
+          </Link>
+
+          <nav className="hidden md:flex items-center gap-7 text-[11px] uppercase tracking-[0.2em] text-mist/70">
+            <a href="#showcase" className="hover:text-offwhite transition-colors">
+              {t(lang, 'navLookbook')}
+            </a>
+            <a href="#collection" className="hover:text-offwhite transition-colors">
+              {t(lang, 'navCollection')}
+            </a>
+            <Link
+              href="/admin"
+              className="inline-flex items-center gap-1.5 hover:text-stone transition-colors"
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              {t(lang, 'navAdmin')}
+            </Link>
+          </nav>
+
+          <div className="flex items-center gap-2 sm:gap-3">
+            {/* Live Sync Indicator */}
+            <div
+              className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-charcoal border border-slateBorder text-[10px] text-mist/65"
+              title={connected ? 'Realtime sync active' : 'Reconnecting'}
+            >
+              <Radio
+                className={`w-3 h-3 ${
+                  connected ? 'text-stone animate-pulse' : 'text-mist/35'
+                }`}
+              />
+              <span>{connected ? t(lang, 'syncLive') : t(lang, 'syncConnecting')}</span>
+            </div>
+
+            {/* UZ / RU Language Toggle */}
+            <div className="inline-flex p-0.5 rounded-full bg-charcoal border border-slateBorder">
+              {['uz', 'ru'].map((code) => (
+                <button
+                  key={code}
+                  type="button"
+                  onClick={() => setLang(code)}
+                  className={`px-2.5 py-1 rounded-full text-[10px] font-semibold uppercase tracking-[0.14em] transition-colors ${
+                    lang === code
+                      ? 'bg-offwhite text-obsidian'
+                      : 'text-mist/60 hover:text-offwhite'
+                  }`}
+                >
+                  {code}
+                </button>
+              ))}
+            </div>
+
+            {/* Bag Trigger */}
+            <button
+              type="button"
+              onClick={() => setBagOpen(true)}
+              className="relative h-9 px-3.5 rounded-full bg-charcoal border border-slateBorder flex items-center gap-2 text-offwhite hover:border-stone/60 transition-colors"
+              aria-label={t(lang, 'bag')}
+            >
+              <ShoppingBag className="w-4 h-4 text-stone" />
+              <span className="hidden sm:inline text-[11px] uppercase tracking-[0.16em]">
+                {t(lang, 'bag')}
+              </span>
+              {bagCount > 0 && (
+                <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-stone text-obsidian text-[10px] font-bold flex items-center justify-center tabular-nums">
+                  {bagCount}
+                </span>
+              )}
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="flex-1">
+        {/* Editorial Hero Entrance */}
+        <section className="max-w-5xl mx-auto px-4 pt-8 sm:pt-12 pb-2 text-center">
+          <p className="inline-flex items-center gap-2 text-[10px] sm:text-[11px] uppercase tracking-[0.28em] text-stone mb-3">
+            <span className="w-6 h-px bg-stone/50" />
+            {t(lang, 'heroEyebrow')}
+            <span className="w-6 h-px bg-stone/50" />
+          </p>
+          <h1 className="font-serif text-4xl sm:text-5xl md:text-6xl text-offwhite leading-[1.06] tracking-tight max-w-3xl mx-auto">
+            {t(lang, 'heroTitle')}
+          </h1>
+          <p className="text-xs sm:text-sm text-mist/65 max-w-lg mx-auto mt-3">
+            {t(lang, 'heroSubtitle')}
+          </p>
+        </section>
+
+        {/* Signature Horizontal 3D-Perspective Outerwear Carousel */}
+        <OuterwearCarousel
+          products={featuredProducts}
+          lang={lang}
+          loading={loading}
+          onAddToBag={handleAddToBag}
+          onQuickOrder={handleQuickOrder}
+        />
+
+        {/* Full Collection Grid */}
+        <section
+          id="collection"
+          className="max-w-7xl mx-auto px-4 sm:px-6 py-14 border-t border-slateBorder/70"
+        >
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-8">
+            <div>
+              <p className="text-[10px] uppercase tracking-[0.26em] text-stone mb-2">
+                {BRAND.name} • {BRAND.handle}
+              </p>
+              <h2 className="font-serif text-3xl sm:text-4xl text-offwhite">
+                {t(lang, 'catalogTitle')}
+              </h2>
+              <p className="text-xs sm:text-sm text-mist/55 mt-1 max-w-md">
+                {t(lang, 'catalogSubtitle')}
+              </p>
+            </div>
+
+            {/* Search */}
+            <div className="relative w-full md:w-72">
+              <Search className="w-4 h-4 text-mist/40 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder={t(lang, 'searchPlaceholder')}
+                className="w-full h-11 pl-10 pr-4 rounded-xl bg-charcoal border border-slateBorder text-sm text-offwhite placeholder:text-mist/35 focus:outline-none focus:border-stone"
+              />
+            </div>
+          </div>
+
+          {/* Category Filter Chips */}
+          <div className="flex items-center gap-2 overflow-x-auto pb-3 mb-7 no-scrollbar">
+            {CATEGORIES.map((cat) => {
+              const active = category === cat.id;
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => setCategory(cat.id)}
+                  className={`px-4 py-2 rounded-full text-xs font-medium whitespace-nowrap border transition-all ${
+                    active
+                      ? 'bg-stone text-obsidian border-stone'
+                      : 'bg-charcoal text-mist/75 border-slateBorder hover:border-mist/40 hover:text-offwhite'
+                  }`}
+                >
+                  {lang === 'ru' ? cat.ru : cat.uz}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Grid */}
+          {loading ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+              {[1, 2, 3].map((n) => (
+                <div key={n} className="h-[460px] rounded-2xl skeleton-lux border border-slateBorder" />
+              ))}
+            </div>
+          ) : filteredProducts.length === 0 ? (
+            <div className="py-20 text-center bg-charcoal/50 border border-slateBorder rounded-2xl">
+              <p className="text-sm text-mist/60">{t(lang, 'noProducts')}</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+              {filteredProducts.map((product) => (
+                <ProductCard
+                  key={product.id}
+                  product={product}
+                  lang={lang}
+                  onAddToBag={handleAddToBag}
+                />
+              ))}
+            </div>
+          )}
+        </section>
+      </main>
+
+      {/* Editorial Footer */}
+      <footer className="border-t border-slateBorder bg-charcoal/40">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 flex flex-col sm:flex-row items-center justify-between gap-6">
+          <div className="flex items-center gap-3">
+            <ACMonogram size={34} useImage />
+            <div>
+              <p className="font-serif text-lg tracking-[0.12em] text-offwhite">
+                {BRAND.name}
+              </p>
+              <p className="text-[11px] text-mist/55">{t(lang, 'footerNote')}</p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-4 flex-wrap justify-center">
+            <a
+              href={`tel:${BRAND.phoneRaw}`}
+              className="inline-flex items-center gap-2 text-xs text-offwhite hover:text-stone transition-colors tabular-nums"
+            >
+              <Phone className="w-3.5 h-3.5 text-stone" />
+              {BRAND.phone}
+            </a>
+            <a
+              href={BRAND.instagramUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-xs text-mist/65 hover:text-offwhite transition-colors"
+            >
+              @{BRAND.handle}
+            </a>
+            <Link
+              href="/admin"
+              className="text-xs text-mist/65 hover:text-stone transition-colors"
+            >
+              {t(lang, 'navAdmin')}
+            </Link>
+          </div>
+        </div>
+      </footer>
+
+      {/* Slide-Over Bag Drawer */}
+      <BagDrawer
+        open={bagOpen}
+        onClose={() => setBagOpen(false)}
+        items={bag}
+        lang={lang}
+        onUpdateQty={handleUpdateQty}
+        onRemoveItem={handleRemoveItem}
+        onClearBag={() => setBag([])}
+      />
+    </div>
+  );
+}

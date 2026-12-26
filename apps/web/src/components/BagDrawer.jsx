@@ -1,0 +1,336 @@
+'use client';
+
+import { useState, useEffect } from 'react';
+import { X, Minus, Plus, Trash2, Phone, Send, CheckCircle2, ShoppingBag } from 'lucide-react';
+import { formatUZS, BRAND, t } from '@asl/shared';
+import { useTelegram } from './TelegramProvider';
+
+export function BagDrawer({
+  open,
+  onClose,
+  items = [],
+  lang = 'uz',
+  onUpdateQty,
+  onRemoveItem,
+  onClearBag,
+}) {
+  const { isMiniApp, tgUser, haptic } = useTelegram();
+  const [name, setName] = useState('');
+  const [phone, setPhone] = useState('+998 ');
+  const [address, setAddress] = useState('');
+  const [notes, setNotes] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState(null);
+  const [createdOrder, setCreatedOrder] = useState(null);
+
+  useEffect(() => {
+    if (tgUser && !name) {
+      const fullName = [tgUser.first_name, tgUser.last_name].filter(Boolean).join(' ');
+      if (fullName) setName(fullName);
+    }
+  }, [tgUser, name]);
+
+  const subtotal = items.reduce(
+    (sum, item) => sum + Number(item.product.price_uzs) * item.qty,
+    0
+  );
+
+  const handleCheckout = async (e) => {
+    e.preventDefault();
+    if (items.length === 0) return;
+
+    setError(null);
+    setSubmitting(true);
+
+    try {
+      const res = await fetch('/api/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          source: isMiniApp ? 'miniapp' : 'web',
+          customer_name: name,
+          phone,
+          address,
+          notes,
+          tg_user_id: tgUser?.id || null,
+          tg_username: tgUser?.username || null,
+          items: items.map((i) => ({
+            product_id: i.product.id,
+            title: i.product.title,
+            size: i.size,
+            color: i.color,
+            qty: i.qty,
+          })),
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Order failed');
+
+      haptic('success');
+      setCreatedOrder(data.order);
+      onClearBag?.();
+    } catch (err) {
+      haptic('error');
+      setError(err.message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const buildTelegramMessage = () => {
+    const lines = [
+      `Assalomu alaykum! ASL CASUAL buyurtma:`,
+      ...items.map(
+        (i) =>
+          `- ${i.product.title} (${i.size}, ${i.color}) x${i.qty} = ${formatUZS(
+            i.product.price_uzs * i.qty,
+            lang
+          )}`
+      ),
+      `Jami: ${formatUZS(subtotal, lang)}`,
+    ];
+    return `https://t.me/aslcasual_bot?text=${encodeURIComponent(lines.join('\n'))}`;
+  };
+
+  if (!open) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 flex justify-end">
+      {/* Backdrop */}
+      <div
+        className="absolute inset-0 bg-black/70 backdrop-blur-sm"
+        onClick={onClose}
+      />
+
+      {/* Drawer Panel */}
+      <aside className="relative z-10 w-full max-w-md bg-obsidian border-l border-slateBorder h-full flex flex-col shadow-monolith">
+        {/* Header */}
+        <div className="px-6 py-5 border-b border-slateBorder flex items-center justify-between">
+          <div>
+            <h2 className="font-serif text-2xl text-offwhite">{t(lang, 'bag')}</h2>
+            <p className="text-[11px] uppercase tracking-[0.18em] text-mist/50 tabular-nums">
+              {items.reduce((s, i) => s + i.qty, 0)} item(s)
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setCreatedOrder(null);
+              onClose();
+            }}
+            className="w-9 h-9 rounded-full border border-slateBorder flex items-center justify-center text-mist hover:text-offwhite hover:border-stone/50 transition-colors"
+            aria-label="Close"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Body */}
+        <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5">
+          {createdOrder ? (
+            <div className="h-full flex flex-col items-center justify-center text-center py-10">
+              <div className="w-14 h-14 rounded-full bg-stone/15 border border-stone/40 flex items-center justify-center mb-5">
+                <CheckCircle2 className="w-7 h-7 text-stone" />
+              </div>
+              <h3 className="font-serif text-3xl text-offwhite mb-2">
+                {t(lang, 'orderSuccessTitle')}
+              </h3>
+              <p className="text-sm text-mist/70 max-w-xs mb-6 leading-relaxed">
+                {t(lang, 'orderSuccessSub', { id: createdOrder.id })}
+              </p>
+              <div className="w-full bg-charcoal border border-slateBorder rounded-xl p-4 text-left mb-6">
+                <div className="flex justify-between text-xs text-mist/60 mb-1">
+                  <span>Order ID</span>
+                  <span className="font-mono text-offwhite">{createdOrder.id}</span>
+                </div>
+                <div className="flex justify-between text-sm text-offwhite font-semibold tabular-nums">
+                  <span>{t(lang, 'subtotal')}</span>
+                  <span>{formatUZS(createdOrder.total_uzs, lang)}</span>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setCreatedOrder(null);
+                  onClose();
+                }}
+                className="px-7 py-3 rounded-xl bg-stone text-obsidian text-xs font-semibold uppercase tracking-[0.18em] hover:bg-offwhite transition-colors"
+              >
+                {t(lang, 'continueShopping')}
+              </button>
+            </div>
+          ) : items.length === 0 ? (
+            <div className="h-full flex flex-col items-center justify-center text-center py-16">
+              <ShoppingBag className="w-10 h-10 text-slateBorder mb-4" />
+              <h3 className="font-serif text-2xl text-offwhite mb-1">
+                {t(lang, 'emptyBag')}
+              </h3>
+              <p className="text-xs text-mist/55 max-w-[220px]">
+                {t(lang, 'emptyBagSub')}
+              </p>
+            </div>
+          ) : (
+            <>
+              {/* Bag Items */}
+              <div className="space-y-3">
+                {items.map((item) => (
+                  <div
+                    key={item.key}
+                    className="flex gap-3.5 bg-charcoal border border-slateBorder rounded-xl p-3"
+                  >
+                    <div className="w-16 h-20 rounded-lg overflow-hidden bg-obsidian shrink-0 border border-slateBorder/70">
+                      <img
+                        src={item.product.images?.[0] || '/products/obsidian-classic.jpg'}
+                        alt={item.product.title}
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                    <div className="flex-1 min-w-0 flex flex-col justify-between">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <h4 className="font-serif text-base text-offwhite truncate">
+                            {item.product.title}
+                          </h4>
+                          <p className="text-[11px] text-mist/55">
+                            {item.size} • {item.color}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => onRemoveItem(item.key)}
+                          className="text-mist/40 hover:text-red-300 transition-colors p-1"
+                          aria-label="Remove item"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+
+                      <div className="flex items-center justify-between pt-2">
+                        <div className="inline-flex items-center gap-2 bg-obsidian border border-slateBorder rounded-lg px-2 py-1">
+                          <button
+                            type="button"
+                            onClick={() => onUpdateQty(item.key, item.qty - 1)}
+                            className="text-mist/70 hover:text-offwhite"
+                            aria-label="Decrease"
+                          >
+                            <Minus className="w-3 h-3" />
+                          </button>
+                          <span className="text-xs font-medium text-offwhite tabular-nums min-w-[14px] text-center">
+                            {item.qty}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => onUpdateQty(item.key, item.qty + 1)}
+                            className="text-mist/70 hover:text-offwhite"
+                            aria-label="Increase"
+                          >
+                            <Plus className="w-3 h-3" />
+                          </button>
+                        </div>
+                        <span className="text-xs font-semibold text-offwhite tabular-nums">
+                          {formatUZS(item.product.price_uzs * item.qty, lang)}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Checkout Form */}
+              <form id="asl-checkout-form" onSubmit={handleCheckout} className="space-y-3 pt-4 border-t border-slateBorder">
+                <div>
+                  <h3 className="font-serif text-xl text-offwhite">
+                    {t(lang, 'checkoutTitle')}
+                  </h3>
+                  <p className="text-[11px] text-mist/55">
+                    {t(lang, 'checkoutSubtitle')}
+                  </p>
+                </div>
+
+                <input
+                  required
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder={t(lang, 'customerName')}
+                  className="w-full h-11 px-3.5 rounded-xl bg-charcoal border border-slateBorder text-sm text-offwhite placeholder:text-mist/35 focus:outline-none focus:border-stone"
+                />
+                <input
+                  required
+                  type="tel"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder={t(lang, 'customerPhone')}
+                  className="w-full h-11 px-3.5 rounded-xl bg-charcoal border border-slateBorder text-sm text-offwhite tabular-nums placeholder:text-mist/35 focus:outline-none focus:border-stone"
+                />
+                <input
+                  type="text"
+                  value={address}
+                  onChange={(e) => setAddress(e.target.value)}
+                  placeholder={t(lang, 'customerAddress')}
+                  className="w-full h-11 px-3.5 rounded-xl bg-charcoal border border-slateBorder text-sm text-offwhite placeholder:text-mist/35 focus:outline-none focus:border-stone"
+                />
+                <textarea
+                  rows={2}
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder={t(lang, 'customerNotes')}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-charcoal border border-slateBorder text-sm text-offwhite placeholder:text-mist/35 focus:outline-none focus:border-stone resize-none"
+                />
+
+                {error && (
+                  <p className="text-xs text-red-300 bg-red-950/40 border border-red-900/50 rounded-lg px-3 py-2">
+                    {error}
+                  </p>
+                )}
+              </form>
+            </>
+          )}
+        </div>
+
+        {/* Footer */}
+        {!createdOrder && items.length > 0 && (
+          <div className="p-6 border-t border-slateBorder bg-charcoal/60 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs uppercase tracking-[0.18em] text-mist/60">
+                {t(lang, 'subtotal')}
+              </span>
+              <span className="text-xl font-semibold text-offwhite tabular-nums">
+                {formatUZS(subtotal, lang)}
+              </span>
+            </div>
+
+            <button
+              type="submit"
+              form="asl-checkout-form"
+              disabled={submitting}
+              className="w-full h-12 rounded-xl bg-stone text-obsidian text-xs font-semibold uppercase tracking-[0.18em] hover:bg-offwhite transition-colors disabled:opacity-50"
+            >
+              {submitting ? '...' : t(lang, 'placeOrder')}
+            </button>
+
+            <div className="grid grid-cols-2 gap-2">
+              <a
+                href={buildTelegramMessage()}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="h-10 rounded-xl bg-obsidian border border-slateBorder text-mist text-[11px] font-medium flex items-center justify-center gap-1.5 hover:border-stone/50 hover:text-offwhite transition-colors"
+              >
+                <Send className="w-3.5 h-3.5 text-stone" />
+                {t(lang, 'orderViaTelegram')}
+              </a>
+              <a
+                href={`tel:${BRAND.phoneRaw}`}
+                className="h-10 rounded-xl bg-obsidian border border-slateBorder text-mist text-[11px] font-medium flex items-center justify-center gap-1.5 hover:border-stone/50 hover:text-offwhite transition-colors"
+              >
+                <Phone className="w-3.5 h-3.5 text-stone" />
+                {t(lang, 'callAdmin')}
+              </a>
+            </div>
+          </div>
+        )}
+      </aside>
+    </div>
+  );
+}

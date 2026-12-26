@@ -1,0 +1,86 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+  --font-serif: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --bg-obsidian: #0B0C0E;
+  --bg-charcoal: #16181D;
+  --border-slate: #262930;
+  --text-mist: #D6D9DF;
+  --text-offwhite: #F4F5F6;
+  --accent-stone: #C8B9A6;
+}
+
+html {
+  scroll-behavior: smooth;
+  background-color: var(--bg-obsidian);
+}
+
+body {
+  background-color: var(--bg-obsidian);
+  background-image:
+    radial-gradient(ellipse 80% 50% at 50% -10%, rgba(200, 185, 166, 0.07), transparent 65%),
+    radial-gradient(circle at 85% 20%, rgba(214, 217, 223, 0.03), transparent 40%);
+  min-height: 100vh;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle luxury scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #0B0C0E;
+}
+::-webkit-scrollbar-thumb {
+  background: #262930;
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #3A3F4B;
+}
+
+/* Cutout-ready apparel pedestal framing */
+.apparel-cutout-frame {
+  position: relative;
+  background:
+    radial-gradient(ellipse 68% 58% at 50% 42%, rgba(214, 217, 223, 0.06) 0%, rgba(11, 12, 14, 0.98) 72%),
+    #07080A;
+}
+
+.apparel-cutout-shadow {
+  filter: drop-shadow(0 24px 30px rgba(0, 0, 0, 0.85));
+}
+
+.perspective-stage {
+  perspective: 1400px;
+  perspective-origin: 50% 46%;
+}
+
+.preserve-3d {
+  transform-style: preserve-3d;
+}
+
+/* Shimmer skeleton */
+@keyframes skeletonShimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+.skeleton-lux {
+  background: linear-gradient(90deg, #16181D 25%, #1E2128 50%, #16181D 75%);
+  background-size: 200% 100%;
+  animation: skeletonShimmer 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-lux {
+    animation: none;
+  }
+}

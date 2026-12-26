@@ -1,0 +1,22 @@
+{
+  "name": "asl-casual-monorepo",
+  "private": true,
+  "version": "1.0.0",
+  "description": "ASL CASUAL — Luxury menswear e-commerce monorepo (Next.js Web + Telegram Mini App + Telegraf Bot + Shared API)",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace=@asl/web",
+    "dev:web": "npm run dev --workspace=@asl/web",
+    "dev:bot": "npm run dev --workspace=@asl/bot",
+    "build": "npm run build --workspace=@asl/web",
+    "start": "npm run start --workspace=@asl/web",
+    "start:bot": "npm run start --workspace=@asl/bot",
+    "lint": "npm run lint --workspace=@asl/web"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
