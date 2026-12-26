@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { MongoClient } from 'mongodb';
 import { createClient } from '@supabase/supabase-js';
 import { DEFAULT_PRODUCTS, slugify } from '@asl/shared';
 import { broadcastEvent } from './events.js';
@@ -8,13 +9,68 @@ import { broadcastEvent } from './events.js';
 const DATA_DIR = path.join(process.cwd(), 'data');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 
+const MONGO_GLOBAL_KEY = '__asl_casual_mongo_promise__';
+const MONGO_SEED_KEY = '__asl_casual_mongo_seeded__';
+
 let supabaseClient = null;
 
 export function getDbMode() {
-  return process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY
-    ? 'supabase'
-    : 'local';
+  if (process.env.MONGODB_URI) return 'mongodb';
+  if (process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    return 'supabase';
+  }
+  return 'local';
 }
+
+// =============================================================================
+// MONGODB ATLAS
+// =============================================================================
+
+async function getMongoDb() {
+  const uri = process.env.MONGODB_URI;
+  const dbName = process.env.MONGODB_DB_NAME || 'asl_casual';
+
+  if (!globalThis[MONGO_GLOBAL_KEY]) {
+    const client = new MongoClient(uri, {
+      maxPoolSize: 10,
+      serverSelectionTimeoutMS: 8000,
+    });
+    globalThis[MONGO_GLOBAL_KEY] = client.connect();
+  }
+
+  const client = await globalThis[MONGO_GLOBAL_KEY];
+  const db = client.db(dbName);
+
+  // Auto-seed initial ASL CASUAL products on first connection if empty
+  if (!globalThis[MONGO_SEED_KEY]) {
+    globalThis[MONGO_SEED_KEY] = true;
+    try {
+      const productsCol = db.collection('products');
+      await productsCol.createIndex({ slug: 1 }, { unique: true });
+      await productsCol.createIndex({ id: 1 }, { unique: true });
+      const count = await productsCol.countDocuments();
+      if (count === 0) {
+        await productsCol.insertMany(
+          DEFAULT_PRODUCTS.map((p) => ({ ...p }))
+        );
+      }
+    } catch {
+      globalThis[MONGO_SEED_KEY] = false;
+    }
+  }
+
+  return db;
+}
+
+function cleanDoc(doc) {
+  if (!doc) return null;
+  const { _id, ...rest } = doc;
+  return rest;
+}
+
+// =============================================================================
+// SUPABASE
+// =============================================================================
 
 function getSupabase() {
   if (!supabaseClient) {
@@ -26,6 +82,10 @@ function getSupabase() {
   }
   return supabaseClient;
 }
+
+// =============================================================================
+// LOCAL JSON FALLBACK
+// =============================================================================
 
 async function ensureLocalDb() {
   try {
@@ -58,8 +118,35 @@ async function writeLocalDb(db) {
 
 export async function listProducts(filters = {}) {
   const { category, featured, search, inStock } = filters;
+  const mode = getDbMode();
 
-  if (getDbMode() === 'supabase') {
+  if (mode === 'mongodb') {
+    const db = await getMongoDb();
+    const query = {};
+    if (category && category !== 'all') query.category = category;
+    if (featured === 'true' || featured === true) query.is_featured = true;
+    if (inStock === 'true' || inStock === true) query.stock = { $gt: 0 };
+
+    let items = await db
+      .collection('products')
+      .find(query)
+      .sort({ is_featured: -1, updated_at: -1 })
+      .toArray();
+    items = items.map(cleanDoc);
+
+    if (search) {
+      const q = String(search).toLowerCase();
+      items = items.filter(
+        (p) =>
+          p.title.toLowerCase().includes(q) ||
+          (p.description || '').toLowerCase().includes(q) ||
+          (p.slug || '').toLowerCase().includes(q)
+      );
+    }
+    return items;
+  }
+
+  if (mode === 'supabase') {
     let query = getSupabase()
       .from('products')
       .select('*')
@@ -119,8 +206,17 @@ export async function listProducts(filters = {}) {
 
 export async function getProductByIdOrSlug(idOrSlug) {
   if (!idOrSlug) return null;
+  const mode = getDbMode();
 
-  if (getDbMode() === 'supabase') {
+  if (mode === 'mongodb') {
+    const db = await getMongoDb();
+    const doc = await db.collection('products').findOne({
+      $or: [{ id: idOrSlug }, { slug: idOrSlug }],
+    });
+    return cleanDoc(doc);
+  }
+
+  if (mode === 'supabase') {
     const sb = getSupabase();
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(idOrSlug);
     const col = isUuid ? 'id' : 'slug';
@@ -138,8 +234,38 @@ export async function getProductByIdOrSlug(idOrSlug) {
 export async function createProduct(input) {
   const now = new Date().toISOString();
   const baseSlug = input.slug || slugify(input.title);
+  const mode = getDbMode();
 
-  if (getDbMode() === 'supabase') {
+  const buildProduct = (slug) => ({
+    id: `asl-${crypto.randomUUID().slice(0, 8)}`,
+    title: input.title,
+    slug,
+    category: input.category || 'kurtka',
+    description: input.description || '',
+    price_uzs: input.price_uzs,
+    compare_price_uzs: input.compare_price_uzs ?? null,
+    stock: input.stock ?? 0,
+    sizes: input.sizes || ['M', 'L', 'XL', 'XXL'],
+    colors: input.colors || [],
+    images: input.images?.length ? input.images : ['/products/asl-wool-stone.jpg'],
+    is_featured: Boolean(input.is_featured),
+    updated_at: now,
+  });
+
+  if (mode === 'mongodb') {
+    const db = await getMongoDb();
+    const col = db.collection('products');
+    const exists = await col.findOne({ slug: baseSlug });
+    const uniqueSlug = exists
+      ? `${baseSlug}-${crypto.randomBytes(2).toString('hex')}`
+      : baseSlug;
+    const product = buildProduct(uniqueSlug);
+    await col.insertOne({ ...product });
+    broadcastEvent('product.created', product);
+    return product;
+  }
+
+  if (mode === 'supabase') {
     const { data, error } = await getSupabase()
       .from('products')
       .insert({
@@ -160,22 +286,7 @@ export async function createProduct(input) {
     uniqueSlug = `${baseSlug}-${crypto.randomBytes(2).toString('hex')}`;
   }
 
-  const product = {
-    id: `asl-${crypto.randomUUID().slice(0, 8)}`,
-    title: input.title,
-    slug: uniqueSlug,
-    category: input.category || 'kurtka',
-    description: input.description || '',
-    price_uzs: input.price_uzs,
-    compare_price_uzs: input.compare_price_uzs ?? null,
-    stock: input.stock ?? 0,
-    sizes: input.sizes || ['M', 'L', 'XL', 'XXL'],
-    colors: input.colors || [],
-    images: input.images?.length ? input.images : ['/products/obsidian-classic.jpg'],
-    is_featured: Boolean(input.is_featured),
-    updated_at: now,
-  };
-
+  const product = buildProduct(uniqueSlug);
   db.products.unshift(product);
   await writeLocalDb(db);
   broadcastEvent('product.created', product);
@@ -184,8 +295,24 @@ export async function createProduct(input) {
 
 export async function updateProduct(idOrSlug, updates) {
   const now = new Date().toISOString();
+  const mode = getDbMode();
 
-  if (getDbMode() === 'supabase') {
+  if (mode === 'mongodb') {
+    const db = await getMongoDb();
+    const safeUpdates = { ...updates, updated_at: now };
+    delete safeUpdates.id;
+    delete safeUpdates._id;
+    const result = await db.collection('products').findOneAndUpdate(
+      { $or: [{ id: idOrSlug }, { slug: idOrSlug }] },
+      { $set: safeUpdates },
+      { returnDocument: 'after' }
+    );
+    const updated = cleanDoc(result);
+    if (updated) broadcastEvent('product.updated', updated);
+    return updated;
+  }
+
+  if (mode === 'supabase') {
     const existing = await getProductByIdOrSlug(idOrSlug);
     if (!existing) return null;
     const { data, error } = await getSupabase()
@@ -216,7 +343,21 @@ export async function updateProduct(idOrSlug, updates) {
 }
 
 export async function deleteProduct(idOrSlug) {
-  if (getDbMode() === 'supabase') {
+  const mode = getDbMode();
+
+  if (mode === 'mongodb') {
+    const db = await getMongoDb();
+    const result = await db.collection('products').findOneAndDelete({
+      $or: [{ id: idOrSlug }, { slug: idOrSlug }],
+    });
+    const removed = cleanDoc(result);
+    if (removed) {
+      broadcastEvent('product.deleted', { id: removed.id, slug: removed.slug });
+    }
+    return removed;
+  }
+
+  if (mode === 'supabase') {
     const existing = await getProductByIdOrSlug(idOrSlug);
     if (!existing) return null;
     const { error } = await getSupabase().from('products').delete().eq('id', existing.id);
@@ -240,7 +381,21 @@ export async function deleteProduct(idOrSlug) {
 // =============================================================================
 
 export async function listOrders({ tgUserId } = {}) {
-  if (getDbMode() === 'supabase') {
+  const mode = getDbMode();
+
+  if (mode === 'mongodb') {
+    const db = await getMongoDb();
+    const query = tgUserId ? { tg_user_id: String(tgUserId) } : {};
+    const docs = await db
+      .collection('orders')
+      .find(query)
+      .sort({ created_at: -1 })
+      .limit(100)
+      .toArray();
+    return docs.map(cleanDoc);
+  }
+
+  if (mode === 'supabase') {
     let query = getSupabase()
       .from('orders')
       .select('*')
@@ -267,7 +422,6 @@ export async function createOrder(orderData) {
   const allProducts = await listProducts();
   const productMap = new Map(allProducts.map((p) => [p.id, p]));
 
-  // Server-side price calculation so totals cannot be tampered with
   const normalizedItems = [];
   let totalUzs = 0;
 
@@ -289,31 +443,6 @@ export async function createOrder(orderData) {
     });
   }
 
-  if (getDbMode() === 'supabase') {
-    const { data, error } = await getSupabase()
-      .from('orders')
-      .insert({
-        source: orderData.source,
-        customer_name: orderData.customer_name,
-        phone: orderData.phone,
-        tg_user_id: orderData.tg_user_id,
-        tg_username: orderData.tg_username,
-        address: orderData.address || '',
-        notes: orderData.notes || '',
-        items_json: normalizedItems,
-        total_uzs: totalUzs,
-        status: 'new',
-        created_at: now,
-      })
-      .select()
-      .single();
-    if (error) throw error;
-    broadcastEvent('order.created', data);
-    await notifyTelegramAdmins(data).catch(() => {});
-    return data;
-  }
-
-  const db = await ensureLocalDb();
   const order = {
     id: `ORD-${crypto.randomUUID().slice(0, 6).toUpperCase()}`,
     source: orderData.source,
@@ -329,6 +458,41 @@ export async function createOrder(orderData) {
     created_at: now,
   };
 
+  const mode = getDbMode();
+
+  if (mode === 'mongodb') {
+    const db = await getMongoDb();
+    await db.collection('orders').insertOne({ ...order });
+    broadcastEvent('order.created', order);
+    await notifyTelegramAdmins(order).catch(() => {});
+    return order;
+  }
+
+  if (mode === 'supabase') {
+    const { data, error } = await getSupabase()
+      .from('orders')
+      .insert({
+        source: order.source,
+        customer_name: order.customer_name,
+        phone: order.phone,
+        tg_user_id: order.tg_user_id,
+        tg_username: order.tg_username,
+        address: order.address,
+        notes: order.notes,
+        items_json: order.items_json,
+        total_uzs: order.total_uzs,
+        status: order.status,
+        created_at: order.created_at,
+      })
+      .select()
+      .single();
+    if (error) throw error;
+    broadcastEvent('order.created', data);
+    await notifyTelegramAdmins(data).catch(() => {});
+    return data;
+  }
+
+  const db = await ensureLocalDb();
   db.orders.unshift(order);
   await writeLocalDb(db);
   broadcastEvent('order.created', order);
@@ -337,7 +501,21 @@ export async function createOrder(orderData) {
 }
 
 export async function updateOrderStatus(orderId, status) {
-  if (getDbMode() === 'supabase') {
+  const mode = getDbMode();
+
+  if (mode === 'mongodb') {
+    const db = await getMongoDb();
+    const result = await db.collection('orders').findOneAndUpdate(
+      { id: orderId },
+      { $set: { status } },
+      { returnDocument: 'after' }
+    );
+    const updated = cleanDoc(result);
+    if (updated) broadcastEvent('order.updated', updated);
+    return updated;
+  }
+
+  if (mode === 'supabase') {
     const { data, error } = await getSupabase()
       .from('orders')
       .update({ status })
@@ -359,7 +537,7 @@ export async function updateOrderStatus(orderId, status) {
   return db.orders[idx];
 }
 
-// Optional direct Telegram Bot API notification when TELEGRAM_BOT_TOKEN is configured
+// Direct Telegram Bot API alert to ADMIN_TG_IDS
 async function notifyTelegramAdmins(order) {
   const token = process.env.TELEGRAM_BOT_TOKEN;
   const adminIds = (process.env.ADMIN_TG_IDS || '')
