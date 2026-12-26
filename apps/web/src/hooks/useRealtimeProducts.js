@@ -2,20 +2,33 @@
 
 import { useEffect, useState, useCallback, useRef } from 'react';
 
-export function useRealtimeProducts(initialProducts = []) {
+/**
+ * Realtime catalog sync hook.
+ * Strictly reacts to explicit remote/admin CRUD events (`product.*`, `category.*`)
+ * so local UI state (like active carousel slide index or auto-rotate timers)
+ * never jumps or fights across tabs/sessions.
+ */
+export function useRealtimeProducts(initialProducts = [], initialCategories = []) {
   const [products, setProducts] = useState(initialProducts);
+  const [categories, setCategories] = useState(initialCategories);
   const [loading, setLoading] = useState(initialProducts.length === 0);
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState(null);
-  const [lastEvent, setLastEvent] = useState(null);
   const retryRef = useRef(null);
 
   const fetchProducts = useCallback(async () => {
     try {
-      const res = await fetch('/api/products', { cache: 'no-store' });
-      if (!res.ok) throw new Error('Failed to load catalog');
-      const data = await res.json();
-      setProducts(data.products || []);
+      const [pRes, cRes] = await Promise.all([
+        fetch('/api/products', { cache: 'no-store' }),
+        fetch('/api/categories', { cache: 'no-store' }),
+      ]);
+      if (!pRes.ok) throw new Error('Failed to load catalog');
+      const pData = await pRes.json();
+      setProducts(pData.products || []);
+      if (cRes.ok) {
+        const cData = await cRes.json();
+        setCategories(cData.categories || []);
+      }
       setError(null);
     } catch (err) {
       setError(err.message);
@@ -25,7 +38,7 @@ export function useRealtimeProducts(initialProducts = []) {
   }, []);
 
   useEffect(() => {
-    if (initialProducts.length === 0) {
+    if (initialProducts.length === 0 || initialCategories.length === 0) {
       fetchProducts();
     }
 
@@ -37,9 +50,7 @@ export function useRealtimeProducts(initialProducts = []) {
       try {
         es = new EventSource('/api/events');
 
-        es.onopen = () => {
-          setConnected(true);
-        };
+        es.onopen = () => setConnected(true);
 
         es.onmessage = (evt) => {
           try {
@@ -48,22 +59,33 @@ export function useRealtimeProducts(initialProducts = []) {
               setConnected(true);
               return;
             }
-            setLastEvent(msg);
 
+            // Only apply explicit remote/admin catalog mutations
             if (msg.type === 'product.created' && msg.payload) {
-              setProducts((prev) => {
-                if (prev.some((p) => p.id === msg.payload.id)) return prev;
-                return [msg.payload, ...prev];
-              });
+              setProducts((prev) =>
+                prev.some((p) => p.id === msg.payload.id)
+                  ? prev
+                  : [...prev, msg.payload]
+              );
             } else if (msg.type === 'product.updated' && msg.payload) {
               setProducts((prev) =>
                 prev.map((p) => (p.id === msg.payload.id ? msg.payload : p))
               );
             } else if (msg.type === 'product.deleted' && msg.payload) {
               setProducts((prev) => prev.filter((p) => p.id !== msg.payload.id));
+            } else if (msg.type === 'category.created' && msg.payload) {
+              setCategories((prev) =>
+                prev.some((c) => c.slug === msg.payload.slug)
+                  ? prev
+                  : [...prev, msg.payload]
+              );
+            } else if (msg.type === 'category.deleted' && msg.payload) {
+              setCategories((prev) =>
+                prev.filter((c) => c.slug !== msg.payload.slug && c.id !== msg.payload.id)
+              );
             }
           } catch {
-            // Ignore malformed keepalive
+            // Ignore malformed keepalive chunks
           }
         };
 
@@ -86,14 +108,14 @@ export function useRealtimeProducts(initialProducts = []) {
       if (retryRef.current) clearTimeout(retryRef.current);
       if (es) es.close();
     };
-  }, [fetchProducts, initialProducts.length]);
+  }, [fetchProducts, initialProducts.length, initialCategories.length]);
 
   return {
     products,
+    categories,
     loading,
     connected,
     error,
-    lastEvent,
     refresh: fetchProducts,
   };
 }

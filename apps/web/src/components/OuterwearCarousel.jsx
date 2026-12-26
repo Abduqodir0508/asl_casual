@@ -4,6 +4,9 @@ import { useState, useRef, useEffect, useCallback } from 'react';
 import { ChevronLeft, ChevronRight, ShoppingBag, Check, Phone } from 'lucide-react';
 import { formatUZS, calcDiscountPercent, BRAND, t } from '@asl/shared';
 
+const AUTO_ROTATE_MS = 3800;
+const RESUME_AFTER_MS = 5000;
+
 export function OuterwearCarousel({
   products = [],
   lang = 'uz',
@@ -14,6 +17,8 @@ export function OuterwearCarousel({
   const [activeIndex, setActiveIndex] = useState(0);
   const [dragOffset, setDragOffset] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
+  const [isHovered, setIsHovered] = useState(false);
+  const [isPausedByInteraction, setIsPausedByInteraction] = useState(false);
   const [tilt, setTilt] = useState({ rx: 0, ry: 0 });
   const [selectedSizes, setSelectedSizes] = useState({});
   const [selectedColors, setSelectedColors] = useState({});
@@ -21,23 +26,50 @@ export function OuterwearCarousel({
 
   const dragStartX = useRef(0);
   const wheelLock = useRef(0);
+  const resumeTimerRef = useRef(null);
   const stageRef = useRef(null);
 
   const count = products.length;
 
+  // Clamp index safely if remote admin deletes the last item (never jump unexpectedly)
   useEffect(() => {
-    if (activeIndex >= count && count > 0) {
-      setActiveIndex(0);
+    if (count > 0 && activeIndex >= count) {
+      setActiveIndex(count - 1);
     }
   }, [count, activeIndex]);
 
+  // Cleanup resume timer on unmount
+  useEffect(() => {
+    return () => {
+      if (resumeTimerRef.current) clearTimeout(resumeTimerRef.current);
+    };
+  }, []);
+
+  const pauseAndScheduleResume = useCallback(() => {
+    setIsPausedByInteraction(true);
+    if (resumeTimerRef.current) clearTimeout(resumeTimerRef.current);
+    resumeTimerRef.current = setTimeout(() => {
+      setIsPausedByInteraction(false);
+    }, RESUME_AFTER_MS);
+  }, []);
+
+  // Local-only auto-rotation (never touches live sync / SSE)
+  useEffect(() => {
+    if (count <= 1 || isHovered || isDragging || isPausedByInteraction) return;
+    const id = setInterval(() => {
+      setActiveIndex((prev) => (prev + 1) % count);
+    }, AUTO_ROTATE_MS);
+    return () => clearInterval(id);
+  }, [count, isHovered, isDragging, isPausedByInteraction]);
+
   const goTo = useCallback(
-    (next) => {
+    (next, { manual = true } = {}) => {
       if (count === 0) return;
+      if (manual) pauseAndScheduleResume();
       setActiveIndex(((next % count) + count) % count);
       setTilt({ rx: 0, ry: 0 });
     },
-    [count]
+    [count, pauseAndScheduleResume]
   );
 
   // Keyboard arrow navigation
@@ -54,6 +86,7 @@ export function OuterwearCarousel({
   // Pointer drag / swipe
   const onPointerDown = (e) => {
     if (e.target.closest('button, a, input')) return;
+    pauseAndScheduleResume();
     setIsDragging(true);
     dragStartX.current = e.clientX;
     setDragOffset(0);
@@ -64,7 +97,6 @@ export function OuterwearCarousel({
       setDragOffset(e.clientX - dragStartX.current);
       return;
     }
-    // Subtle 3D tilt on active card hover
     const rect = stageRef.current?.getBoundingClientRect();
     if (!rect) return;
     const x = (e.clientX - rect.left) / rect.width - 0.5;
@@ -93,20 +125,24 @@ export function OuterwearCarousel({
   };
 
   const getSelectedSize = (p) =>
-    selectedSizes[p.id] || (Array.isArray(p.sizes) && p.sizes.includes('L') ? 'L' : p.sizes?.[0] || 'L');
+    selectedSizes[p.id] ||
+    (Array.isArray(p.sizes) && p.sizes.includes('L') ? 'L' : p.sizes?.[0] || 'L');
 
   const getSelectedColor = (p) =>
     selectedColors[p.id] || p.colors?.[0]?.name || 'Obsidian Black';
 
   const handleAdd = (p) => {
     if (Number(p.stock) <= 0) return;
-    onAddToBag({
+    pauseAndScheduleResume();
+    const added = onAddToBag({
       product: p,
       size: getSelectedSize(p),
       color: getSelectedColor(p),
     });
-    setJustAddedId(p.id);
-    setTimeout(() => setJustAddedId(null), 1400);
+    if (added !== false) {
+      setJustAddedId(p.id);
+      setTimeout(() => setJustAddedId(null), 1400);
+    }
   };
 
   if (loading) {
@@ -129,7 +165,6 @@ export function OuterwearCarousel({
     );
   }
 
-  // Shortest circular offset from activeIndex
   const getRelativeOffset = (index) => {
     let diff = index - activeIndex;
     if (diff > count / 2) diff -= count;
@@ -137,7 +172,7 @@ export function OuterwearCarousel({
     return diff;
   };
 
-  const activeProduct = products[activeIndex];
+  const activeProduct = products[activeIndex] || products[0];
   const activeDiscount = calcDiscountPercent(
     activeProduct.price_uzs,
     activeProduct.compare_price_uzs
@@ -149,6 +184,11 @@ export function OuterwearCarousel({
     <section
       id="showcase"
       className="relative w-full pt-4 pb-14 select-none overflow-hidden"
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => {
+        setIsHovered(false);
+        setTilt({ rx: 0, ry: 0 });
+      }}
     >
       {/* 3D Perspective Stage */}
       <div
@@ -163,7 +203,6 @@ export function OuterwearCarousel({
         }}
         onWheel={onWheel}
       >
-        {/* Subtle ambient floor ring */}
         <div className="pointer-events-none absolute bottom-6 w-[280px] sm:w-[420px] h-10 rounded-full bg-black/75 blur-2xl" />
 
         {products.map((product, index) => {
@@ -211,7 +250,6 @@ export function OuterwearCarousel({
                     : 'border-slateBorder/80 shadow-card hover:border-mist/30'
                 }`}
               >
-                {/* Top floating badges */}
                 <div className="absolute top-3.5 left-3.5 right-3.5 z-10 flex items-center justify-between gap-2 pointer-events-none">
                   <div className="flex items-center gap-1.5">
                     {discount > 0 && (
@@ -240,7 +278,6 @@ export function OuterwearCarousel({
                   </span>
                 </div>
 
-                {/* Cutout-ready jacket showcase slot */}
                 <div className="relative aspect-[3/4] w-full flex items-center justify-center overflow-hidden p-2 pt-8 pb-12">
                   <img
                     src={product.images?.[0] || '/products/asl-wool-stone.jpg'}
@@ -250,7 +287,6 @@ export function OuterwearCarousel({
                       isCenter ? 'scale-[1.03]' : 'scale-100'
                     }`}
                   />
-                  {/* Bottom editorial gradient fade */}
                   <div className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-obsidian via-obsidian/55 to-transparent pointer-events-none" />
                   <div className="absolute inset-x-4 bottom-3.5 flex items-end justify-between gap-2 pointer-events-none">
                     <div>
@@ -268,7 +304,6 @@ export function OuterwearCarousel({
           );
         })}
 
-        {/* Left / Right Navigation Arrows */}
         <button
           onClick={() => goTo(activeIndex - 1)}
           aria-label={t(lang, 'prevItem')}
@@ -285,7 +320,7 @@ export function OuterwearCarousel({
         </button>
       </div>
 
-      {/* Active Product Inline Control Deck (No Blocking Modals) */}
+      {/* Active Product Inline Control Deck */}
       <div className="max-w-3xl mx-auto px-4 mt-4">
         <div className="bg-charcoal/80 backdrop-blur-md border border-slateBorder rounded-2xl p-5 sm:p-6 shadow-card">
           <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4 pb-5 border-b border-slateBorder/80">
@@ -318,10 +353,8 @@ export function OuterwearCarousel({
             </div>
           </div>
 
-          {/* Swatches + Size Selector + Actions */}
           <div className="pt-5 flex flex-col gap-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              {/* Color Swatches */}
               {Array.isArray(activeProduct.colors) && activeProduct.colors.length > 0 && (
                 <div>
                   <p className="text-[10px] uppercase tracking-[0.2em] text-mist/55 mb-2">
@@ -334,9 +367,10 @@ export function OuterwearCarousel({
                         <button
                           key={c.name}
                           type="button"
-                          onClick={() =>
-                            setSelectedColors((prev) => ({ ...prev, [activeProduct.id]: c.name }))
-                          }
+                          onClick={() => {
+                            pauseAndScheduleResume();
+                            setSelectedColors((prev) => ({ ...prev, [activeProduct.id]: c.name }));
+                          }}
                           title={c.name}
                           className={`w-7 h-7 rounded-full border transition-all flex items-center justify-center ${
                             active
@@ -355,7 +389,6 @@ export function OuterwearCarousel({
                 </div>
               )}
 
-              {/* Size Selector */}
               <div>
                 <p className="text-[10px] uppercase tracking-[0.2em] text-mist/55 mb-2">
                   {t(lang, 'selectSize')}
@@ -367,9 +400,10 @@ export function OuterwearCarousel({
                       <button
                         key={sz}
                         type="button"
-                        onClick={() =>
-                          setSelectedSizes((prev) => ({ ...prev, [activeProduct.id]: sz }))
-                        }
+                        onClick={() => {
+                          pauseAndScheduleResume();
+                          setSelectedSizes((prev) => ({ ...prev, [activeProduct.id]: sz }));
+                        }}
                         className={`min-w-[40px] h-9 px-2.5 rounded-lg text-xs font-medium tracking-wider border transition-all ${
                           selected
                             ? 'bg-offwhite text-obsidian border-offwhite'
@@ -384,7 +418,6 @@ export function OuterwearCarousel({
               </div>
             </div>
 
-            {/* CTAs */}
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
               <button
                 type="button"
@@ -410,13 +443,14 @@ export function OuterwearCarousel({
               <button
                 type="button"
                 disabled={Number(activeProduct.stock) <= 0}
-                onClick={() =>
+                onClick={() => {
+                  pauseAndScheduleResume();
                   onQuickOrder?.({
                     product: activeProduct,
                     size: activeSize,
                     color: activeColor,
-                  })
-                }
+                  });
+                }}
                 className="h-12 px-5 rounded-xl bg-obsidian border border-slateBorder text-offwhite text-xs uppercase tracking-[0.16em] font-medium hover:border-stone/60 transition-colors disabled:opacity-40"
               >
                 {t(lang, 'quickOrder')}
@@ -434,10 +468,9 @@ export function OuterwearCarousel({
           </div>
         </div>
 
-        {/* Dot Indicators & Drag Hint */}
         <div className="mt-5 flex items-center justify-between px-1">
           <p className="text-[11px] uppercase tracking-[0.18em] text-mist/40">
-            {t(lang, 'dragHint')}
+            {isHovered || isPausedByInteraction ? 'Paused • resumes automatically' : t(lang, 'dragHint')}
           </p>
           <div className="flex items-center gap-2">
             {products.map((p, idx) => (

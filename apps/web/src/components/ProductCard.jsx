@@ -18,9 +18,11 @@ export function ProductCard({ product, lang = 'uz', onAddToBag }) {
 
   const handleAdd = () => {
     if (!inStock) return;
-    onAddToBag({ product, size, color });
-    setAdded(true);
-    setTimeout(() => setAdded(false), 1200);
+    const added = onAddToBag({ product, size, color });
+    if (added !== false) {
+      setAdded(true);
+      setTimeout(() => setAdded(false), 1200);
+    }
   };
 
   return (

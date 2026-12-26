@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import {
   ArrowLeft,
@@ -9,13 +9,18 @@ import {
   Trash2,
   Package,
   ShoppingBag,
+  Users,
+  Tags,
+  Activity,
   Lock,
   LogOut,
   Check,
   X,
   RefreshCw,
+  Upload,
+  Image as ImageIcon,
 } from 'lucide-react';
-import { formatUZS, ORDER_STATUSES, CATEGORIES, BRAND } from '@asl/shared';
+import { formatUZS, ORDER_STATUSES, BRAND, slugify } from '@asl/shared';
 import { ACMonogram } from './ACMonogram';
 
 const EMPTY_FORM = {
@@ -27,7 +32,7 @@ const EMPTY_FORM = {
   stock: '10',
   sizes: 'S,M,L,XL,XXL',
   colors: 'Obsidian Black:#111317, Warm Stone:#9E9182',
-  images: '/products/obsidian-classic.jpg',
+  images: ['/products/asl-wool-stone.jpg'],
   is_featured: true,
 };
 
@@ -40,20 +45,30 @@ export function AdminPanel() {
   const [tab, setTab] = useState('products');
   const [products, setProducts] = useState([]);
   const [orders, setOrders] = useState([]);
+  const [users, setUsers] = useState([]);
+  const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState(null);
 
+  // Product modal
   const [editingId, setEditingId] = useState(null);
   const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [uploadMeta, setUploadMeta] = useState(null);
+  const fileInputRef = useRef(null);
+
+  // Category creation form
+  const [catName, setCatName] = useState('');
+  const [catSlug, setCatSlug] = useState('');
+  const [catSaving, setCatSaving] = useState(false);
 
   const showNotice = (msg, tone = 'ok') => {
     setNotice({ msg, tone });
-    setTimeout(() => setNotice(null), 2800);
+    setTimeout(() => setNotice(null), 3000);
   };
 
-  // Restore saved key
   useEffect(() => {
     try {
       const saved = sessionStorage.getItem('asl_admin_key');
@@ -72,7 +87,7 @@ export function AdminPanel() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ key: candidate }),
       });
-      if (!res.ok) throw new Error('Invalid admin key');
+      if (!res.ok) throw new Error('Access denied: invalid PIN / key');
       setAdminKey(candidate);
       setAuthed(true);
       sessionStorage.setItem('asl_admin_key', candidate);
@@ -86,17 +101,23 @@ export function AdminPanel() {
     if (!authed || !adminKey) return;
     setLoading(true);
     try {
-      const [pRes, oRes] = await Promise.all([
+      const headers = { 'x-admin-key': adminKey };
+      const [pRes, oRes, uRes, cRes] = await Promise.all([
         fetch('/api/products', { cache: 'no-store' }),
-        fetch('/api/orders', {
-          cache: 'no-store',
-          headers: { 'x-admin-key': adminKey },
-        }),
+        fetch('/api/orders', { cache: 'no-store', headers }),
+        fetch('/api/users', { cache: 'no-store', headers }),
+        fetch('/api/categories', { cache: 'no-store' }),
       ]);
-      const pJson = await pRes.json();
-      const oJson = await oRes.json();
+      const [pJson, oJson, uJson, cJson] = await Promise.all([
+        pRes.json(),
+        oRes.json(),
+        uRes.json(),
+        cRes.json(),
+      ]);
       setProducts(pJson.products || []);
       setOrders(oJson.orders || []);
+      setUsers(uJson.users || []);
+      setCategories(cJson.categories || []);
     } catch (err) {
       showNotice(err.message, 'error');
     } finally {
@@ -108,7 +129,7 @@ export function AdminPanel() {
     loadData();
   }, [loadData]);
 
-  // Subscribe to SSE realtime events so Telegram Bot edits show instantly here too
+  // Realtime SSE updates
   useEffect(() => {
     if (!authed) return;
     const es = new EventSource('/api/events');
@@ -134,35 +155,91 @@ export function AdminPanel() {
           setOrders((prev) =>
             prev.map((o) => (o.id === msg.payload.id ? msg.payload : o))
           );
+        } else if (msg.type === 'user.created' && msg.payload) {
+          setUsers((prev) =>
+            prev.some((u) => u.id === msg.payload.id) ? prev : [msg.payload, ...prev]
+          );
+        } else if (msg.type === 'category.created' && msg.payload) {
+          setCategories((prev) =>
+            prev.some((c) => c.slug === msg.payload.slug) ? prev : [...prev, msg.payload]
+          );
+        } else if (msg.type === 'category.deleted' && msg.payload) {
+          setCategories((prev) =>
+            prev.filter((c) => c.slug !== msg.payload.slug && c.id !== msg.payload.id)
+          );
         }
       } catch {
-        // Ignore ping
+        // Ignore keepalive pings
       }
     };
     return () => es.close();
   }, [authed]);
 
+  const activeOrdersCount = orders.filter((o) =>
+    ['new', 'confirmed', 'shipped'].includes(o.status)
+  ).length;
+
   const openCreate = () => {
     setEditingId(null);
-    setForm(EMPTY_FORM);
+    setUploadMeta(null);
+    setForm({
+      ...EMPTY_FORM,
+      category: categories[0]?.slug || 'kurtka',
+    });
     setFormOpen(true);
   };
 
   const openEdit = (p) => {
     setEditingId(p.id);
+    setUploadMeta(null);
     setForm({
       title: p.title || '',
-      category: p.category || 'kurtka',
+      category: p.category || categories[0]?.slug || 'kurtka',
       description: p.description || '',
       price_uzs: String(p.price_uzs ?? ''),
       compare_price_uzs: p.compare_price_uzs ? String(p.compare_price_uzs) : '',
       stock: String(p.stock ?? 0),
       sizes: (p.sizes || []).join(','),
       colors: (p.colors || []).map((c) => `${c.name}:${c.hex}`).join(', '),
-      images: (p.images || []).join(', '),
+      images: Array.isArray(p.images) && p.images.length > 0 ? p.images : ['/products/asl-wool-stone.jpg'],
       is_featured: Boolean(p.is_featured),
     });
     setFormOpen(true);
+  };
+
+  // Real File Picker Upload (<input type="file" accept="image/*">)
+  const handleFileSelected = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setUploading(true);
+    setUploadMeta(null);
+
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+
+      const res = await fetch('/api/upload', {
+        method: 'POST',
+        headers: { 'x-admin-key': adminKey },
+        body: fd,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Upload failed');
+
+      setForm((prev) => ({ ...prev, images: [data.url] }));
+      setUploadMeta(
+        data.storage === 'supabase'
+          ? `Uploaded to Supabase Storage (${file.name})`
+          : `Ready for preview (${file.name})`
+      );
+      showNotice('Image uploaded');
+    } catch (err) {
+      showNotice(err.message, 'error');
+    } finally {
+      setUploading(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
   };
 
   const handleSaveProduct = async (e) => {
@@ -178,7 +255,7 @@ export function AdminPanel() {
         stock: Number(form.stock),
         sizes: form.sizes.split(',').map((s) => s.trim().toUpperCase()).filter(Boolean),
         colors: form.colors.split(',').map((s) => s.trim()).filter(Boolean),
-        images: form.images.split(',').map((s) => s.trim()).filter(Boolean),
+        images: form.images.length > 0 ? form.images : ['/products/asl-wool-stone.jpg'],
         is_featured: form.is_featured,
       };
 
@@ -237,17 +314,59 @@ export function AdminPanel() {
     }
   };
 
+  const handleCreateCategory = async (e) => {
+    e.preventDefault();
+    if (!catName.trim()) return;
+    setCatSaving(true);
+    try {
+      const res = await fetch('/api/categories', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-admin-key': adminKey,
+        },
+        body: JSON.stringify({
+          name: catName.trim(),
+          slug: (catSlug.trim() || slugify(catName)).toLowerCase(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not create category');
+      setCatName('');
+      setCatSlug('');
+      showNotice(`Category "${data.category.name}" added`);
+    } catch (err) {
+      showNotice(err.message, 'error');
+    } finally {
+      setCatSaving(false);
+    }
+  };
+
+  const handleDeleteCategory = async (c) => {
+    if (!confirm(`Delete category "${c.name}"?`)) return;
+    try {
+      const res = await fetch(`/api/categories/${encodeURIComponent(c.slug || c.id)}`, {
+        method: 'DELETE',
+        headers: { 'x-admin-key': adminKey },
+      });
+      if (!res.ok) throw new Error('Delete failed');
+      showNotice(`Category "${c.name}" deleted`);
+    } catch (err) {
+      showNotice(err.message, 'error');
+    }
+  };
+
   if (!authed) {
     return (
       <div className="min-h-screen bg-obsidian flex items-center justify-center p-4">
         <div className="w-full max-w-md bg-charcoal border border-slateBorder rounded-2xl p-8 shadow-monolith">
           <div className="flex flex-col items-center text-center mb-7">
-            <ACMonogram size={56} useImage className="mb-4" />
+            <ACMonogram size={56} className="mb-4" />
             <h1 className="font-serif text-3xl text-offwhite">
-              {BRAND.name} Admin
+              {BRAND.name}
             </h1>
             <p className="text-xs text-mist/55 mt-1">
-              Changes sync instantly to Web, Mini App & Telegram Bot
+              Restricted Console • PIN / Key Required
             </p>
           </div>
 
@@ -265,7 +384,7 @@ export function AdminPanel() {
                 required
                 value={keyInput}
                 onChange={(e) => setKeyInput(e.target.value)}
-                placeholder="ADMIN_API_KEY"
+                placeholder="Enter admin key"
                 className="w-full h-12 pl-10 pr-4 rounded-xl bg-obsidian border border-slateBorder text-sm text-offwhite placeholder:text-mist/35 focus:outline-none focus:border-stone"
               />
             </div>
@@ -280,17 +399,13 @@ export function AdminPanel() {
               type="submit"
               className="w-full h-12 rounded-xl bg-stone text-obsidian text-xs font-semibold uppercase tracking-[0.18em] hover:bg-offwhite transition-colors"
             >
-              Unlock Console
+              Verify & Enter
             </button>
           </form>
 
-          <p className="text-[11px] text-mist/40 text-center mt-5">
-            Default local key: <code className="text-stone">asl_admin_change_me_2026</code>
-          </p>
-
-          <div className="mt-5 text-center">
-            <Link href="/" className="text-xs text-mist/60 hover:text-offwhite">
-              ← Back to Storefront
+          <div className="mt-6 text-center">
+            <Link href="/" className="text-xs text-mist/50 hover:text-offwhite">
+              ← Return to Storefront
             </Link>
           </div>
         </div>
@@ -300,7 +415,6 @@ export function AdminPanel() {
 
   return (
     <div className="min-h-screen bg-obsidian text-offwhite">
-      {/* Header */}
       <header className="sticky top-0 z-40 bg-obsidian/90 backdrop-blur-xl border-b border-slateBorder">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
@@ -311,8 +425,9 @@ export function AdminPanel() {
             >
               <ArrowLeft className="w-4 h-4" />
             </Link>
+            <ACMonogram size={34} />
             <div>
-              <h1 className="font-serif text-xl leading-none">ASL CASUAL Admin</h1>
+              <h1 className="font-serif text-xl leading-none">ASL CASUAL Console</h1>
               <p className="text-[10px] uppercase tracking-[0.2em] text-stone mt-0.5">
                 Live Sync Active
               </p>
@@ -336,6 +451,7 @@ export function AdminPanel() {
                 setAdminKey('');
               }}
               className="h-9 px-3 rounded-lg bg-charcoal border border-slateBorder text-mist hover:text-red-300 flex items-center gap-1.5 text-xs"
+              aria-label="Logout"
             >
               <LogOut className="w-3.5 h-3.5" />
             </button>
@@ -344,7 +460,6 @@ export function AdminPanel() {
       </header>
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-6">
-        {/* Notice Banner */}
         {notice && (
           <div
             className={`px-4 py-3 rounded-xl border text-xs font-medium flex items-center gap-2 ${
@@ -358,33 +473,53 @@ export function AdminPanel() {
           </div>
         )}
 
-        {/* Stats + Tabs */}
+        {/* Summary Metric Cards */}
+        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <MetricCard
+            icon={<Users className="w-4 h-4 text-stone" />}
+            label="Registered Users"
+            value={users.length}
+            sub="Verified accounts"
+          />
+          <MetricCard
+            icon={<ShoppingBag className="w-4 h-4 text-stone" />}
+            label="Total Orders"
+            value={orders.length}
+            sub="Web · Mini App · Bot"
+          />
+          <MetricCard
+            icon={<Activity className="w-4 h-4 text-stone" />}
+            label="Active / Checkout"
+            value={activeOrdersCount}
+            sub="New, confirmed & shipped"
+          />
+          <MetricCard
+            icon={<Package className="w-4 h-4 text-stone" />}
+            label="Catalog Models"
+            value={products.length}
+            sub={`${categories.length} categories`}
+          />
+        </section>
+
+        {/* Tabs */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="inline-flex p-1 rounded-xl bg-charcoal border border-slateBorder">
-            <button
-              type="button"
-              onClick={() => setTab('products')}
-              className={`px-4 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition-colors ${
-                tab === 'products'
-                  ? 'bg-stone text-obsidian'
-                  : 'text-mist/70 hover:text-offwhite'
-              }`}
-            >
+          <div className="inline-flex p-1 rounded-xl bg-charcoal border border-slateBorder overflow-x-auto">
+            <TabButton active={tab === 'products'} onClick={() => setTab('products')}>
               <Package className="w-3.5 h-3.5" />
               Products ({products.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setTab('orders')}
-              className={`px-4 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition-colors ${
-                tab === 'orders'
-                  ? 'bg-stone text-obsidian'
-                  : 'text-mist/70 hover:text-offwhite'
-              }`}
-            >
+            </TabButton>
+            <TabButton active={tab === 'categories'} onClick={() => setTab('categories')}>
+              <Tags className="w-3.5 h-3.5" />
+              Categories ({categories.length})
+            </TabButton>
+            <TabButton active={tab === 'orders'} onClick={() => setTab('orders')}>
               <ShoppingBag className="w-3.5 h-3.5" />
               Orders ({orders.length})
-            </button>
+            </TabButton>
+            <TabButton active={tab === 'users'} onClick={() => setTab('users')}>
+              <Users className="w-3.5 h-3.5" />
+              Users ({users.length})
+            </TabButton>
           </div>
 
           {tab === 'products' && (
@@ -407,11 +542,11 @@ export function AdminPanel() {
                 key={p.id}
                 className="bg-charcoal border border-slateBorder rounded-2xl p-4 flex gap-4"
               >
-                <div className="w-20 h-24 rounded-xl overflow-hidden bg-obsidian border border-slateBorder/70 shrink-0">
+                <div className="w-20 h-24 rounded-xl overflow-hidden bg-black border border-slateBorder/70 shrink-0">
                   <img
-                    src={p.images?.[0] || '/products/obsidian-classic.jpg'}
+                    src={p.images?.[0] || '/products/asl-wool-stone.jpg'}
                     alt={p.title}
-                    className="w-full h-full object-cover"
+                    className="w-full h-full object-contain"
                   />
                 </div>
                 <div className="flex-1 min-w-0 flex flex-col justify-between">
@@ -454,6 +589,70 @@ export function AdminPanel() {
                 </div>
               </div>
             ))}
+          </div>
+        )}
+
+        {/* CATEGORIES TAB */}
+        {tab === 'categories' && (
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <form
+              onSubmit={handleCreateCategory}
+              className="bg-charcoal border border-slateBorder rounded-2xl p-6 space-y-4 h-fit"
+            >
+              <div>
+                <h2 className="font-serif text-2xl text-offwhite">New Category</h2>
+                <p className="text-xs text-mist/55 mt-0.5">
+                  Automatically appears in the product selector & storefront filters.
+                </p>
+              </div>
+              <input
+                required
+                placeholder="Category name (e.g. Leather Jackets)"
+                value={catName}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setCatName(val);
+                  setCatSlug(slugify(val));
+                }}
+                className="w-full h-11 px-3.5 rounded-xl bg-obsidian border border-slateBorder text-sm text-offwhite focus:outline-none focus:border-stone"
+              />
+              <input
+                required
+                placeholder="Slug (e.g. leather)"
+                value={catSlug}
+                onChange={(e) => setCatSlug(e.target.value)}
+                className="w-full h-11 px-3.5 rounded-xl bg-obsidian border border-slateBorder text-sm font-mono text-mist focus:outline-none focus:border-stone"
+              />
+              <button
+                type="submit"
+                disabled={catSaving}
+                className="w-full h-11 rounded-xl bg-stone text-obsidian text-xs font-semibold uppercase tracking-[0.16em] hover:bg-offwhite transition-colors disabled:opacity-50"
+              >
+                {catSaving ? 'Adding...' : 'Add Category'}
+              </button>
+            </form>
+
+            <div className="lg:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3 h-fit">
+              {categories.map((c) => (
+                <div
+                  key={c.slug || c.id}
+                  className="bg-charcoal border border-slateBorder rounded-2xl p-4 flex items-center justify-between gap-3"
+                >
+                  <div>
+                    <p className="font-serif text-xl text-offwhite">{c.name}</p>
+                    <p className="text-xs font-mono text-stone/85">{c.slug}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteCategory(c)}
+                    className="h-9 w-9 rounded-lg bg-obsidian border border-slateBorder text-mist/60 hover:text-red-300 hover:border-red-900/60 flex items-center justify-center"
+                    aria-label="Delete category"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
           </div>
         )}
 
@@ -518,9 +717,35 @@ export function AdminPanel() {
             )}
           </div>
         )}
+
+        {/* USERS TAB */}
+        {tab === 'users' && (
+          <div className="space-y-3">
+            {users.length === 0 ? (
+              <div className="bg-charcoal border border-slateBorder rounded-2xl p-12 text-center text-sm text-mist/55">
+                No registered users yet.
+              </div>
+            ) : (
+              users.map((u) => (
+                <div
+                  key={u.id}
+                  className="bg-charcoal border border-slateBorder rounded-2xl p-4 flex items-center justify-between gap-4"
+                >
+                  <div>
+                    <p className="font-serif text-xl text-offwhite">{u.name}</p>
+                    <p className="text-xs text-stone tabular-nums">{u.phone}</p>
+                  </div>
+                  <p className="text-[11px] text-mist/45 tabular-nums">
+                    {new Date(u.created_at).toLocaleDateString()}
+                  </p>
+                </div>
+              ))
+            )}
+          </div>
+        )}
       </main>
 
-      {/* Product Create/Edit Modal */}
+      {/* Product Create/Edit Modal with Real File Picker */}
       {formOpen && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-charcoal border border-slateBorder rounded-2xl p-6 shadow-monolith">
@@ -538,9 +763,48 @@ export function AdminPanel() {
             </div>
 
             <form onSubmit={handleSaveProduct} className="space-y-3.5">
+              {/* Real Image File Picker + Live Preview */}
+              <div className="bg-obsidian border border-dashed border-slateBorder rounded-xl p-4 flex items-center gap-4">
+                <div className="w-20 h-24 rounded-lg bg-black border border-slateBorder/80 overflow-hidden shrink-0 flex items-center justify-center">
+                  {form.images?.[0] ? (
+                    <img
+                      src={form.images[0]}
+                      alt="Preview"
+                      className="w-full h-full object-contain"
+                    />
+                  ) : (
+                    <ImageIcon className="w-6 h-6 text-mist/30" />
+                  )}
+                </div>
+
+                <div className="flex-1 min-w-0 space-y-2">
+                  <p className="text-xs font-medium text-offwhite">
+                    Product Image
+                  </p>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handleFileSelected}
+                    className="hidden"
+                    id="product-image-picker"
+                  />
+                  <label
+                    htmlFor="product-image-picker"
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-charcoal border border-slateBorder text-xs text-offwhite cursor-pointer hover:border-stone/60 transition-colors"
+                  >
+                    <Upload className="w-3.5 h-3.5 text-stone" />
+                    {uploading ? 'Uploading...' : 'Choose Image File'}
+                  </label>
+                  <p className="text-[10px] text-mist/45 truncate">
+                    {uploadMeta || 'PNG/JPG up to 5 MB • Supabase Storage or instant preview'}
+                  </p>
+                </div>
+              </div>
+
               <input
                 required
-                placeholder="Product Title (e.g. Obsidian Classic Kurtka)"
+                placeholder="Product Title (e.g. Stone Wool Field Jacket)"
                 value={form.title}
                 onChange={(e) => setForm({ ...form, title: e.target.value })}
                 className="w-full h-11 px-3.5 rounded-xl bg-obsidian border border-slateBorder text-sm text-offwhite focus:outline-none focus:border-stone"
@@ -552,9 +816,9 @@ export function AdminPanel() {
                   onChange={(e) => setForm({ ...form, category: e.target.value })}
                   className="h-11 px-3 rounded-xl bg-obsidian border border-slateBorder text-sm text-offwhite focus:outline-none focus:border-stone"
                 >
-                  {CATEGORIES.filter((c) => c.id !== 'all').map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.uz}
+                  {categories.map((c) => (
+                    <option key={c.slug} value={c.slug}>
+                      {c.name}
                     </option>
                   ))}
                 </select>
@@ -601,12 +865,6 @@ export function AdminPanel() {
                 onChange={(e) => setForm({ ...form, colors: e.target.value })}
                 className="w-full h-11 px-3.5 rounded-xl bg-obsidian border border-slateBorder text-sm text-offwhite focus:outline-none focus:border-stone"
               />
-              <input
-                placeholder="Image URLs (comma separated)"
-                value={form.images}
-                onChange={(e) => setForm({ ...form, images: e.target.value })}
-                className="w-full h-11 px-3.5 rounded-xl bg-obsidian border border-slateBorder text-sm text-offwhite focus:outline-none focus:border-stone"
-              />
               <textarea
                 rows={3}
                 placeholder="Description"
@@ -627,7 +885,7 @@ export function AdminPanel() {
 
               <button
                 type="submit"
-                disabled={saving}
+                disabled={saving || uploading}
                 className="w-full h-12 rounded-xl bg-stone text-obsidian text-xs font-semibold uppercase tracking-[0.18em] hover:bg-offwhite transition-colors disabled:opacity-50"
               >
                 {saving ? 'Saving...' : 'Save & Sync Live'}
@@ -637,5 +895,36 @@ export function AdminPanel() {
         </div>
       )}
     </div>
+  );
+}
+
+function MetricCard({ icon, label, value, sub }) {
+  return (
+    <div className="bg-charcoal border border-slateBorder rounded-2xl p-5 flex flex-col gap-2">
+      <div className="flex items-center justify-between">
+        <span className="text-[10px] uppercase tracking-[0.2em] text-mist/55">
+          {label}
+        </span>
+        {icon}
+      </div>
+      <p className="font-serif text-4xl text-offwhite tabular-nums leading-none">
+        {value}
+      </p>
+      <p className="text-[11px] text-mist/45">{sub}</p>
+    </div>
+  );
+}
+
+function TabButton({ active, onClick, children }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+        active ? 'bg-stone text-obsidian' : 'text-mist/70 hover:text-offwhite'
+      }`}
+    >
+      {children}
+    </button>
   );
 }

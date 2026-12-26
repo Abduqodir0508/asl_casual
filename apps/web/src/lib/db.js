@@ -3,7 +3,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { MongoClient } from 'mongodb';
 import { createClient } from '@supabase/supabase-js';
-import { DEFAULT_PRODUCTS, slugify } from '@asl/shared';
+import { DEFAULT_PRODUCTS, CATEGORIES, slugify } from '@asl/shared';
 import { broadcastEvent } from './events.js';
 
 const DATA_DIR = path.join(process.cwd(), 'data');
@@ -11,6 +11,14 @@ const DB_FILE = path.join(DATA_DIR, 'db.json');
 
 const MONGO_GLOBAL_KEY = '__asl_casual_mongo_promise__';
 const MONGO_SEED_KEY = '__asl_casual_mongo_seeded__';
+
+const DEFAULT_CUSTOM_CATEGORIES = CATEGORIES.filter((c) => c.id !== 'all').map((c) => ({
+  id: c.id,
+  slug: c.id,
+  name: c.uz,
+  name_ru: c.ru,
+  created_at: '2026-12-26T07:00:00.000Z',
+}));
 
 let supabaseClient = null;
 
@@ -20,6 +28,43 @@ export function getDbMode() {
     return 'supabase';
   }
   return 'local';
+}
+
+// =============================================================================
+// PASSWORD HASHING & USER TOKEN HELPERS
+// =============================================================================
+
+export function hashPassword(password) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(String(password), salt, 64).toString('hex');
+  return `${salt}:${derived}`;
+}
+
+export function verifyPassword(password, storedHash) {
+  if (!storedHash || !storedHash.includes(':')) return false;
+  const [salt, key] = storedHash.split(':');
+  const derived = crypto.scryptSync(String(password), salt, 64);
+  const keyBuf = Buffer.from(key, 'hex');
+  if (derived.length !== keyBuf.length) return false;
+  return crypto.timingSafeEqual(derived, keyBuf);
+}
+
+function getTokenSecret() {
+  return process.env.AUTH_SECRET || process.env.ADMIN_API_KEY || 'asl_casual_session_secret_2026';
+}
+
+export function signUserToken(user) {
+  const payload = Buffer.from(
+    JSON.stringify({ id: user.id, phone: user.phone, name: user.name, role: user.role || 'user', exp: Date.now() + 30 * 24 * 60 * 60 * 1000 })
+  ).toString('base64url');
+  const sig = crypto.createHmac('sha256', getTokenSecret()).update(payload).digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+export function sanitizeUser(user) {
+  if (!user) return null;
+  const { _id, password_hash, ...safe } = user;
+  return safe;
 }
 
 // =============================================================================
@@ -41,19 +86,24 @@ async function getMongoDb() {
   const client = await globalThis[MONGO_GLOBAL_KEY];
   const db = client.db(dbName);
 
-  // Auto-seed initial ASL CASUAL products on first connection if empty
   if (!globalThis[MONGO_SEED_KEY]) {
     globalThis[MONGO_SEED_KEY] = true;
     try {
       const productsCol = db.collection('products');
       await productsCol.createIndex({ slug: 1 }, { unique: true });
       await productsCol.createIndex({ id: 1 }, { unique: true });
-      const count = await productsCol.countDocuments();
-      if (count === 0) {
-        await productsCol.insertMany(
-          DEFAULT_PRODUCTS.map((p) => ({ ...p }))
-        );
+      if ((await productsCol.countDocuments()) === 0) {
+        await productsCol.insertMany(DEFAULT_PRODUCTS.map((p) => ({ ...p })));
       }
+
+      const categoriesCol = db.collection('categories');
+      await categoriesCol.createIndex({ slug: 1 }, { unique: true });
+      if ((await categoriesCol.countDocuments()) === 0) {
+        await categoriesCol.insertMany(DEFAULT_CUSTOM_CATEGORIES.map((c) => ({ ...c })));
+      }
+
+      const usersCol = db.collection('users');
+      await usersCol.createIndex({ phone: 1 }, { unique: true });
     } catch {
       globalThis[MONGO_SEED_KEY] = false;
     }
@@ -72,7 +122,8 @@ function cleanDoc(doc) {
 // SUPABASE
 // =============================================================================
 
-function getSupabase() {
+export function getSupabaseAdmin() {
+  if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) return null;
   if (!supabaseClient) {
     supabaseClient = createClient(
       process.env.SUPABASE_URL,
@@ -93,12 +144,18 @@ async function ensureLocalDb() {
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed.products)) parsed.products = [...DEFAULT_PRODUCTS];
     if (!Array.isArray(parsed.orders)) parsed.orders = [];
+    if (!Array.isArray(parsed.users)) parsed.users = [];
+    if (!Array.isArray(parsed.categories) || parsed.categories.length === 0) {
+      parsed.categories = [...DEFAULT_CUSTOM_CATEGORIES];
+    }
     return parsed;
   } catch {
     await fs.mkdir(DATA_DIR, { recursive: true });
     const initial = {
       products: [...DEFAULT_PRODUCTS],
       orders: [],
+      users: [],
+      categories: [...DEFAULT_CUSTOM_CATEGORIES],
       updated_at: new Date().toISOString(),
     };
     await fs.writeFile(DB_FILE, JSON.stringify(initial, null, 2), 'utf-8');
@@ -147,7 +204,7 @@ export async function listProducts(filters = {}) {
   }
 
   if (mode === 'supabase') {
-    let query = getSupabase()
+    let query = getSupabaseAdmin()
       .from('products')
       .select('*')
       .order('is_featured', { ascending: false })
@@ -217,7 +274,7 @@ export async function getProductByIdOrSlug(idOrSlug) {
   }
 
   if (mode === 'supabase') {
-    const sb = getSupabase();
+    const sb = getSupabaseAdmin();
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(idOrSlug);
     const col = isUuid ? 'id' : 'slug';
     const { data, error } = await sb.from('products').select('*').eq(col, idOrSlug).maybeSingle();
@@ -226,9 +283,7 @@ export async function getProductByIdOrSlug(idOrSlug) {
   }
 
   const db = await ensureLocalDb();
-  return (
-    db.products.find((p) => p.id === idOrSlug || p.slug === idOrSlug) || null
-  );
+  return db.products.find((p) => p.id === idOrSlug || p.slug === idOrSlug) || null;
 }
 
 export async function createProduct(input) {
@@ -266,7 +321,7 @@ export async function createProduct(input) {
   }
 
   if (mode === 'supabase') {
-    const { data, error } = await getSupabase()
+    const { data, error } = await getSupabaseAdmin()
       .from('products')
       .insert({
         ...input,
@@ -315,7 +370,7 @@ export async function updateProduct(idOrSlug, updates) {
   if (mode === 'supabase') {
     const existing = await getProductByIdOrSlug(idOrSlug);
     if (!existing) return null;
-    const { data, error } = await getSupabase()
+    const { data, error } = await getSupabaseAdmin()
       .from('products')
       .update({ ...updates, updated_at: now })
       .eq('id', existing.id)
@@ -360,7 +415,7 @@ export async function deleteProduct(idOrSlug) {
   if (mode === 'supabase') {
     const existing = await getProductByIdOrSlug(idOrSlug);
     if (!existing) return null;
-    const { error } = await getSupabase().from('products').delete().eq('id', existing.id);
+    const { error } = await getSupabaseAdmin().from('products').delete().eq('id', existing.id);
     if (error) throw error;
     broadcastEvent('product.deleted', { id: existing.id, slug: existing.slug });
     return existing;
@@ -374,6 +429,209 @@ export async function deleteProduct(idOrSlug) {
   await writeLocalDb(db);
   broadcastEvent('product.deleted', { id: removed.id, slug: removed.slug });
   return removed;
+}
+
+// =============================================================================
+// CATEGORIES
+// =============================================================================
+
+export async function listCategories() {
+  const mode = getDbMode();
+
+  if (mode === 'mongodb') {
+    const db = await getMongoDb();
+    const docs = await db.collection('categories').find({}).sort({ created_at: 1 }).toArray();
+    return docs.length > 0 ? docs.map(cleanDoc) : [...DEFAULT_CUSTOM_CATEGORIES];
+  }
+
+  if (mode === 'supabase') {
+    const { data, error } = await getSupabaseAdmin()
+      .from('categories')
+      .select('*')
+      .order('created_at', { ascending: true });
+    if (error) return [...DEFAULT_CUSTOM_CATEGORIES];
+    return data?.length ? data : [...DEFAULT_CUSTOM_CATEGORIES];
+  }
+
+  const db = await ensureLocalDb();
+  return db.categories || [...DEFAULT_CUSTOM_CATEGORIES];
+}
+
+export async function createCategory({ name, slug, name_ru }) {
+  const cleanName = String(name || '').trim();
+  const cleanSlug = slugify(slug || cleanName);
+  const category = {
+    id: cleanSlug,
+    slug: cleanSlug,
+    name: cleanName,
+    name_ru: String(name_ru || cleanName).trim(),
+    created_at: new Date().toISOString(),
+  };
+
+  const mode = getDbMode();
+
+  if (mode === 'mongodb') {
+    const db = await getMongoDb();
+    const col = db.collection('categories');
+    const existing = await col.findOne({ slug: cleanSlug });
+    if (existing) throw new Error('Category slug already exists');
+    await col.insertOne({ ...category });
+    broadcastEvent('category.created', category);
+    return category;
+  }
+
+  if (mode === 'supabase') {
+    const { data, error } = await getSupabaseAdmin()
+      .from('categories')
+      .insert(category)
+      .select()
+      .single();
+    if (error) throw error;
+    broadcastEvent('category.created', data);
+    return data;
+  }
+
+  const db = await ensureLocalDb();
+  if (db.categories.some((c) => c.slug === cleanSlug)) {
+    throw new Error('Category slug already exists');
+  }
+  db.categories.push(category);
+  await writeLocalDb(db);
+  broadcastEvent('category.created', category);
+  return category;
+}
+
+export async function deleteCategory(idOrSlug) {
+  const mode = getDbMode();
+
+  if (mode === 'mongodb') {
+    const db = await getMongoDb();
+    const removed = cleanDoc(
+      await db.collection('categories').findOneAndDelete({
+        $or: [{ id: idOrSlug }, { slug: idOrSlug }],
+      })
+    );
+    if (removed) broadcastEvent('category.deleted', { id: removed.id, slug: removed.slug });
+    return removed;
+  }
+
+  if (mode === 'supabase') {
+    const { data, error } = await getSupabaseAdmin()
+      .from('categories')
+      .delete()
+      .eq('slug', idOrSlug)
+      .select()
+      .maybeSingle();
+    if (error) throw error;
+    if (data) broadcastEvent('category.deleted', { id: data.id, slug: data.slug });
+    return data;
+  }
+
+  const db = await ensureLocalDb();
+  const idx = db.categories.findIndex((c) => c.id === idOrSlug || c.slug === idOrSlug);
+  if (idx === -1) return null;
+  const [removed] = db.categories.splice(idx, 1);
+  await writeLocalDb(db);
+  broadcastEvent('category.deleted', { id: removed.id, slug: removed.slug });
+  return removed;
+}
+
+// =============================================================================
+// USERS (Auth Gate & Admin Metrics)
+// =============================================================================
+
+export function normalizePhone(phone) {
+  return String(phone || '').replace(/[^\d+]/g, '').trim();
+}
+
+export async function findUserByPhone(phone) {
+  const normalized = normalizePhone(phone);
+  if (!normalized) return null;
+  const mode = getDbMode();
+
+  if (mode === 'mongodb') {
+    const db = await getMongoDb();
+    return cleanDoc(await db.collection('users').findOne({ phone: normalized }));
+  }
+
+  if (mode === 'supabase') {
+    const { data, error } = await getSupabaseAdmin()
+      .from('users')
+      .select('*')
+      .eq('phone', normalized)
+      .maybeSingle();
+    if (error) return null;
+    return data;
+  }
+
+  const db = await ensureLocalDb();
+  return db.users.find((u) => u.phone === normalized) || null;
+}
+
+export async function createUser({ name, phone, password }) {
+  const normalized = normalizePhone(phone);
+  const existing = await findUserByPhone(normalized);
+  if (existing) throw new Error('This phone number is already registered');
+
+  const user = {
+    id: `usr-${crypto.randomUUID().slice(0, 8)}`,
+    name: String(name || '').trim(),
+    phone: normalized,
+    password_hash: hashPassword(password),
+    role: 'user',
+    created_at: new Date().toISOString(),
+  };
+
+  const mode = getDbMode();
+
+  if (mode === 'mongodb') {
+    const db = await getMongoDb();
+    await db.collection('users').insertOne({ ...user });
+    const safe = sanitizeUser(user);
+    broadcastEvent('user.created', safe);
+    return safe;
+  }
+
+  if (mode === 'supabase') {
+    const { data, error } = await getSupabaseAdmin()
+      .from('users')
+      .insert(user)
+      .select()
+      .single();
+    if (error) throw error;
+    const safe = sanitizeUser(data);
+    broadcastEvent('user.created', safe);
+    return safe;
+  }
+
+  const db = await ensureLocalDb();
+  db.users.unshift(user);
+  await writeLocalDb(db);
+  const safe = sanitizeUser(user);
+  broadcastEvent('user.created', safe);
+  return safe;
+}
+
+export async function listUsers() {
+  const mode = getDbMode();
+
+  if (mode === 'mongodb') {
+    const db = await getMongoDb();
+    const docs = await db.collection('users').find({}).sort({ created_at: -1 }).toArray();
+    return docs.map(sanitizeUser);
+  }
+
+  if (mode === 'supabase') {
+    const { data, error } = await getSupabaseAdmin()
+      .from('users')
+      .select('*')
+      .order('created_at', { ascending: false });
+    if (error) return [];
+    return (data || []).map(sanitizeUser);
+  }
+
+  const db = await ensureLocalDb();
+  return [...db.users].map(sanitizeUser);
 }
 
 // =============================================================================
@@ -396,7 +654,7 @@ export async function listOrders({ tgUserId } = {}) {
   }
 
   if (mode === 'supabase') {
-    let query = getSupabase()
+    let query = getSupabaseAdmin()
       .from('orders')
       .select('*')
       .order('created_at', { ascending: false })
@@ -469,7 +727,7 @@ export async function createOrder(orderData) {
   }
 
   if (mode === 'supabase') {
-    const { data, error } = await getSupabase()
+    const { data, error } = await getSupabaseAdmin()
       .from('orders')
       .insert({
         source: order.source,
@@ -516,7 +774,7 @@ export async function updateOrderStatus(orderId, status) {
   }
 
   if (mode === 'supabase') {
-    const { data, error } = await getSupabase()
+    const { data, error } = await getSupabaseAdmin()
       .from('orders')
       .update({ status })
       .eq('id', orderId)

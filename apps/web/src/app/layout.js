@@ -1,12 +1,21 @@
 import Script from 'next/script';
 import './globals.css';
 import { TelegramProvider } from '@/components/TelegramProvider';
+import { AuthProvider } from '@/components/AuthProvider';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 
 export const metadata = {
   title: 'ASL CASUAL — Premium Menswear & Outerwear',
   description:
     'Erkaklar uchun premium kurtkalar va klassik kundalik ustki kiyimlar. Xitoydan import. Buyurtma: +998 (94) 889-44-02.',
+  icons: {
+    icon: [
+      { url: '/brand/ac-monogram.jpg', type: 'image/jpeg' },
+    ],
+    apple: [
+      { url: '/brand/ac-monogram.jpg', type: 'image/jpeg' },
+    ],
+  },
 };
 
 export const viewport = {
@@ -33,7 +42,9 @@ export default function RootLayout({ children }) {
           strategy="beforeInteractive"
         />
         <ErrorBoundary>
-          <TelegramProvider>{children}</TelegramProvider>
+          <TelegramProvider>
+            <AuthProvider>{children}</AuthProvider>
+          </TelegramProvider>
         </ErrorBoundary>
       </body>
     </html>

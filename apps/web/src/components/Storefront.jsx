@@ -1,21 +1,26 @@
 'use client';
 
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useCallback } from 'react';
 import Link from 'next/link';
-import { ShoppingBag, Search, Phone, ShieldCheck, Radio } from 'lucide-react';
-import { BRAND, CATEGORIES, t } from '@asl/shared';
+import { ShoppingBag, Search, Phone, Radio, User, LogOut } from 'lucide-react';
+import { BRAND, t } from '@asl/shared';
 import { ACMonogram } from './ACMonogram';
 import { OuterwearCarousel } from './OuterwearCarousel';
 import { ProductCard } from './ProductCard';
 import { BagDrawer } from './BagDrawer';
 import { useRealtimeProducts } from '@/hooks/useRealtimeProducts';
 import { useTelegram } from './TelegramProvider';
+import { useAuth } from './AuthProvider';
 
 const BAG_STORAGE_KEY = 'asl_casual_bag_v1';
 
-export function Storefront({ initialProducts = [] }) {
-  const { products, loading, connected } = useRealtimeProducts(initialProducts);
+export function Storefront({ initialProducts = [], initialCategories = [] }) {
+  const { products, categories, loading, connected } = useRealtimeProducts(
+    initialProducts,
+    initialCategories
+  );
   const { isMiniApp, haptic } = useTelegram();
+  const { user, isAuthenticated, openAuthModal, logout } = useAuth();
 
   const [lang, setLang] = useState('uz');
   const [category, setCategory] = useState('all');
@@ -23,7 +28,6 @@ export function Storefront({ initialProducts = [] }) {
   const [bagOpen, setBagOpen] = useState(false);
   const [bag, setBag] = useState([]);
 
-  // Hydrate bag from localStorage
   useEffect(() => {
     try {
       const saved = localStorage.getItem(BAG_STORAGE_KEY);
@@ -48,6 +52,18 @@ export function Storefront({ initialProducts = [] }) {
     return feat.length >= 2 ? feat : products;
   }, [products]);
 
+  const filterChips = useMemo(() => {
+    const allChip = {
+      slug: 'all',
+      name: lang === 'ru' ? 'Все модели' : 'Barchasi',
+    };
+    const dynamic = (categories || []).map((c) => ({
+      slug: c.slug || c.id,
+      name: lang === 'ru' ? c.name_ru || c.name : c.name,
+    }));
+    return [allChip, ...dynamic];
+  }, [categories, lang]);
+
   const filteredProducts = useMemo(() => {
     return products.filter((p) => {
       if (category !== 'all' && p.category !== category) return false;
@@ -63,22 +79,50 @@ export function Storefront({ initialProducts = [] }) {
     });
   }, [products, category, search]);
 
-  const handleAddToBag = ({ product, size, color }) => {
-    haptic('light');
-    const key = `${product.id}__${size}__${color}`;
-    setBag((prev) => {
-      const existing = prev.find((i) => i.key === key);
-      if (existing) {
-        return prev.map((i) => (i.key === key ? { ...i, qty: i.qty + 1 } : i));
-      }
-      return [...prev, { key, product, size, color, qty: 1 }];
-    });
-  };
+  const commitToBag = useCallback(
+    ({ product, size, color }) => {
+      haptic('light');
+      const key = `${product.id}__${size}__${color}`;
+      setBag((prev) => {
+        const existing = prev.find((i) => i.key === key);
+        if (existing) {
+          return prev.map((i) => (i.key === key ? { ...i, qty: i.qty + 1 } : i));
+        }
+        return [...prev, { key, product, size, color, qty: 1 }];
+      });
+    },
+    [haptic]
+  );
 
-  const handleQuickOrder = (payload) => {
-    handleAddToBag(payload);
-    setBagOpen(true);
-  };
+  // Auth Gate: require Login / Register before adding to bag
+  const handleAddToBag = useCallback(
+    (payload) => {
+      if (!isAuthenticated) {
+        openAuthModal(() => {
+          commitToBag(payload);
+        });
+        return false;
+      }
+      commitToBag(payload);
+      return true;
+    },
+    [isAuthenticated, openAuthModal, commitToBag]
+  );
+
+  const handleQuickOrder = useCallback(
+    (payload) => {
+      if (!isAuthenticated) {
+        openAuthModal(() => {
+          commitToBag(payload);
+          setBagOpen(true);
+        });
+        return;
+      }
+      commitToBag(payload);
+      setBagOpen(true);
+    },
+    [isAuthenticated, openAuthModal, commitToBag]
+  );
 
   const handleUpdateQty = (key, qty) => {
     if (qty <= 0) {
@@ -94,11 +138,11 @@ export function Storefront({ initialProducts = [] }) {
 
   return (
     <div className="min-h-screen flex flex-col">
-      {/* Sticky Minimal Luxury Header */}
+      {/* Sticky Minimal Luxury Header (NO public Admin link) */}
       <header className="sticky top-0 z-40 bg-obsidian/85 backdrop-blur-xl border-b border-slateBorder/80">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
           <Link href="/" className="flex items-center gap-3 group shrink-0">
-            <ACMonogram size={36} useImage />
+            <ACMonogram size={38} />
             <div className="leading-none">
               <p className="font-serif text-lg sm:text-xl tracking-[0.14em] text-offwhite">
                 {BRAND.name}
@@ -116,19 +160,12 @@ export function Storefront({ initialProducts = [] }) {
             <a href="#collection" className="hover:text-offwhite transition-colors">
               {t(lang, 'navCollection')}
             </a>
-            <Link
-              href="/admin"
-              className="inline-flex items-center gap-1.5 hover:text-stone transition-colors"
-            >
-              <ShieldCheck className="w-3.5 h-3.5" />
-              {t(lang, 'navAdmin')}
-            </Link>
           </nav>
 
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex items-center gap-2 sm:gap-2.5">
             {/* Live Sync Indicator */}
             <div
-              className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-charcoal border border-slateBorder text-[10px] text-mist/65"
+              className="hidden lg:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-charcoal border border-slateBorder text-[10px] text-mist/65"
               title={connected ? 'Realtime sync active' : 'Reconnecting'}
             >
               <Radio
@@ -156,6 +193,35 @@ export function Storefront({ initialProducts = [] }) {
                 </button>
               ))}
             </div>
+
+            {/* Account Button */}
+            {isAuthenticated ? (
+              <div className="hidden sm:flex items-center gap-1.5 h-9 pl-3 pr-1.5 rounded-full bg-charcoal border border-slateBorder">
+                <span className="text-[11px] text-offwhite max-w-[90px] truncate">
+                  {user.name}
+                </span>
+                <button
+                  type="button"
+                  onClick={logout}
+                  title="Logout"
+                  className="w-6 h-6 rounded-full flex items-center justify-center text-mist/55 hover:text-red-300 transition-colors"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => openAuthModal()}
+                className="h-9 px-3 rounded-full bg-charcoal border border-slateBorder flex items-center gap-1.5 text-mist hover:text-offwhite hover:border-stone/50 transition-colors"
+                aria-label="Sign in"
+              >
+                <User className="w-3.5 h-3.5 text-stone" />
+                <span className="hidden sm:inline text-[11px] uppercase tracking-[0.12em]">
+                  Kirish
+                </span>
+              </button>
+            )}
 
             {/* Bag Trigger */}
             <button
@@ -221,7 +287,6 @@ export function Storefront({ initialProducts = [] }) {
               </p>
             </div>
 
-            {/* Search */}
             <div className="relative w-full md:w-72">
               <Search className="w-4 h-4 text-mist/40 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
@@ -234,28 +299,27 @@ export function Storefront({ initialProducts = [] }) {
             </div>
           </div>
 
-          {/* Category Filter Chips */}
+          {/* Dynamic Category Filter Chips */}
           <div className="flex items-center gap-2 overflow-x-auto pb-3 mb-7 no-scrollbar">
-            {CATEGORIES.map((cat) => {
-              const active = category === cat.id;
+            {filterChips.map((cat) => {
+              const active = category === cat.slug;
               return (
                 <button
-                  key={cat.id}
+                  key={cat.slug}
                   type="button"
-                  onClick={() => setCategory(cat.id)}
+                  onClick={() => setCategory(cat.slug)}
                   className={`px-4 py-2 rounded-full text-xs font-medium whitespace-nowrap border transition-all ${
                     active
                       ? 'bg-stone text-obsidian border-stone'
                       : 'bg-charcoal text-mist/75 border-slateBorder hover:border-mist/40 hover:text-offwhite'
                   }`}
                 >
-                  {lang === 'ru' ? cat.ru : cat.uz}
+                  {cat.name}
                 </button>
               );
             })}
           </div>
 
-          {/* Grid */}
           {loading ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
               {[1, 2, 3].map((n) => (
@@ -281,11 +345,11 @@ export function Storefront({ initialProducts = [] }) {
         </section>
       </main>
 
-      {/* Editorial Footer */}
+      {/* Editorial Footer (NO public Admin link) */}
       <footer className="border-t border-slateBorder bg-charcoal/40">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 flex flex-col sm:flex-row items-center justify-between gap-6">
           <div className="flex items-center gap-3">
-            <ACMonogram size={34} useImage />
+            <ACMonogram size={36} />
             <div>
               <p className="font-serif text-lg tracking-[0.12em] text-offwhite">
                 {BRAND.name}
@@ -294,7 +358,7 @@ export function Storefront({ initialProducts = [] }) {
             </div>
           </div>
 
-          <div className="flex items-center gap-4 flex-wrap justify-center">
+          <div className="flex items-center gap-5 flex-wrap justify-center">
             <a
               href={`tel:${BRAND.phoneRaw}`}
               className="inline-flex items-center gap-2 text-xs text-offwhite hover:text-stone transition-colors tabular-nums"
@@ -310,17 +374,18 @@ export function Storefront({ initialProducts = [] }) {
             >
               @{BRAND.handle}
             </a>
-            <Link
-              href="/admin"
-              className="text-xs text-mist/65 hover:text-stone transition-colors"
+            <a
+              href={BRAND.telegramUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-xs text-mist/65 hover:text-offwhite transition-colors"
             >
-              {t(lang, 'navAdmin')}
-            </Link>
+              Telegram
+            </a>
           </div>
         </div>
       </footer>
 
-      {/* Slide-Over Bag Drawer */}
       <BagDrawer
         open={bagOpen}
         onClose={() => setBagOpen(false)}
