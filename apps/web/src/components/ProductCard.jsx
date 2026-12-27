@@ -97,9 +97,6 @@ export function ProductCard({
             <span className="text-[10px] font-medium uppercase tracking-[0.16em] text-white/90 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
               {t(lang, 'selectSize')}
             </span>
-            <span className="text-[10px] font-medium text-stone tabular-nums drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
-              {inStock ? `${product.stock} ${lang === 'ru' ? 'шт.' : 'dona'}` : t(lang, 'outOfStock')}
-            </span>
           </div>
 
           <div className="flex items-center gap-1 flex-wrap">
@@ -149,14 +146,9 @@ export function ProductCard({
       {/* Product Info (Clean default view on desktop; compact + interactive on mobile) */}
       <div className="p-2.5 sm:p-4 flex-1 flex flex-col gap-2">
         <div>
-          <div className="flex items-center justify-between gap-2 mb-0.5">
-            <p className="text-[9px] sm:text-[10px] uppercase tracking-[0.16em] text-stone/85 truncate">
-              {categoryLabel(product.category, lang)}
-            </p>
-            <span className="hidden md:inline text-[10px] text-mist/45 tabular-nums shrink-0">
-              {inStock ? `${product.stock} ${lang === 'ru' ? 'шт.' : 'dona'}` : t(lang, 'outOfStock')}
-            </span>
-          </div>
+          <p className="text-[9px] sm:text-[10px] uppercase tracking-[0.16em] text-stone/85 mb-0.5 truncate">
+            {categoryLabel(product.category, lang)}
+          </p>
           <h3 className="font-serif text-[15px] sm:text-xl text-offwhite leading-snug line-clamp-2 min-h-[2.2em] sm:min-h-0">
             {product.title}
           </h3>
