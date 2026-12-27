@@ -184,6 +184,51 @@ function adminPanelButton(tgUserId, label = '🔐 Admin Panel') {
     : { text: label, url };
 }
 
+function adminReplyKeyboard(tgUserId) {
+  const { webAppUrl } = getTelegramConfig();
+  const magic = signAdminMagicToken(tgUserId);
+  const adminUrl = `${webAppUrl}/console-ac9?tg_auth=${encodeURIComponent(magic)}`;
+  const adminBtn = webAppUrl.startsWith('https://')
+    ? { text: '🔐 Admin Panel', web_app: { url: adminUrl } }
+    : '🔐 Admin Panel';
+  const storeBtn = webAppUrl.startsWith('https://')
+    ? { text: '🛍 Do‘konni ko‘rish', web_app: { url: webAppUrl } }
+    : '🛍 Do‘konni ko‘rish';
+
+  return {
+    keyboard: [[adminBtn], [storeBtn, '📦 Buyurtmalar']],
+    resize_keyboard: true,
+  };
+}
+
+function userReplyKeyboard() {
+  const { webAppUrl } = getTelegramConfig();
+  const storeBtn = webAppUrl.startsWith('https://')
+    ? { text: '🛍 Do‘konni ochish', web_app: { url: webAppUrl } }
+    : '🛍 Do‘konni ochish';
+
+  return {
+    keyboard: [[storeBtn], ['🧥 Kolleksiya', '📦 Buyurtmalarim']],
+    resize_keyboard: true,
+  };
+}
+
+function adminCrudGuide() {
+  return [
+    `📖 <b>CRUD BUYRUQLAR INSTRUKTSIYASI:</b>`,
+    `• <b>Qo‘shish (Create):</b>`,
+    `  <code>/add_product Qora Palto | 1250000 | 10 | coat</code>`,
+    `• <b>Narxni o‘zgartirish (Edit Price):</b>`,
+    `  <code>/price stone-wool-field-jacket 990000 1800000</code>`,
+    `• <b>Qoldiqni o‘zgartirish (Edit Stock):</b>`,
+    `  <code>/stock stone-wool-field-jacket 15</code>`,
+    `• <b>O‘chirish (Delete):</b>`,
+    `  <code>/delete stone-wool-field-jacket</code>`,
+    `• <b>Buyurtmalar (Read & Status):</b>`,
+    `  <code>/orders</code> — tugmalar bilan statusni o‘zgartiring`,
+  ].join('\n');
+}
+
 function mainInlineKeyboard(isAdmin, tgUserId = null) {
   const rows = [
     [storeInlineButton('🛍 Do‘konni ochish')],
@@ -225,26 +270,41 @@ function orderStatusKeyboard(orderId, currentStatus) {
 // =============================================================================
 
 async function handleStart(chatId, isAdmin, fromId) {
-  const text = isAdmin
-    ? [
-        `👋 <b>Salom admin!</b>`,
-        `<b>${esc(BRAND.name)}</b> boshqaruv tizimi tayyor.`,
-        `━━━━━━━━━━━━━━━━━━`,
-        `Pastdagi tugma orqali saytdagi Admin Panelga parolsiz avtomatik kiring:`,
-      ].join('\n')
-    : [
-        `<b>${esc(BRAND.name)}</b> — Premium Menswear`,
-        `━━━━━━━━━━━━━━━━━━`,
-        `Erkaklar uchun premium kurtkalar va klassik kundalik ustki kiyimlar.`,
-        `Xitoydan import • Klassik bichim • Kundalik qulaylik`,
-        ``,
-        `📞 Admin: ${esc(BRAND.phone)}`,
-        ``,
-        `Buyurtma berish uchun «Do‘konni ochish» tugmasini bosing:`,
-      ].join('\n');
+  if (isAdmin) {
+    const text = [
+      `👋 <b>Salom admin!</b>`,
+      `<b>${esc(BRAND.name)}</b> boshqaruv tizimi faol.`,
+      `━━━━━━━━━━━━━━━━━━`,
+      `Pastdagi <b>«Admin Panel»</b> tugmasi orqali sayt admin paneliga parolsiz avtomatik kirasiz (ichidan do‘konga ham o‘tish mumkin).`,
+      ``,
+      adminCrudGuide(),
+    ].join('\n');
+
+    await sendMessage(chatId, text, {
+      reply_markup: adminReplyKeyboard(fromId),
+    });
+    await sendMessage(chatId, 'Tezkor boshqaruv:', {
+      reply_markup: mainInlineKeyboard(true, fromId),
+    });
+    return;
+  }
+
+  const text = [
+    `<b>${esc(BRAND.name)}</b> — Premium Menswear`,
+    `━━━━━━━━━━━━━━━━━━`,
+    `Erkaklar uchun premium kurtkalar va klassik kundalik ustki kiyimlar.`,
+    `Xitoydan import • Klassik bichim • Kundalik qulaylik`,
+    ``,
+    `📞 Admin: ${esc(BRAND.phone)}`,
+    ``,
+    `Buyurtma berish uchun «Do‘konni ochish» tugmasini bosing:`,
+  ].join('\n');
 
   await sendMessage(chatId, text, {
-    reply_markup: mainInlineKeyboard(isAdmin, fromId),
+    reply_markup: userReplyKeyboard(),
+  });
+  await sendMessage(chatId, 'Tezkor menyu:', {
+    reply_markup: mainInlineKeyboard(false, null),
   });
 }
 
@@ -374,18 +434,13 @@ async function handleAdminPanel(chatId, isAdmin) {
   const { webAppUrl } = getTelegramConfig();
 
   const text = [
-    `🔐 <b>ASL CASUAL — ADMIN PANEL</b>`,
+    `🔐 <b>Salom admin — ${esc(BRAND.name)}</b>`,
     `━━━━━━━━━━━━━━━━━━`,
     `👥 Foydalanuvchilar: <b>${users.length}</b>`,
     `📦 Jami buyurtmalar: <b>${orders.length}</b> (faol: <b>${activeOrders}</b>)`,
     `🧥 Mahsulotlar: <b>${products.length}</b> (${categories.length} kategoriya)`,
     ``,
-    `<b>Buyruqlar:</b>`,
-    `• <code>/add_product Nomi | 1050000 | 10 | kurtka</code>`,
-    `• <code>/price &lt;slug&gt; &lt;yangi_narx&gt; [eski_narx]</code>`,
-    `• <code>/stock &lt;slug&gt; &lt;qoldiq&gt;</code>`,
-    `• <code>/delete &lt;slug&gt;</code>`,
-    `• /orders — Buyurtmalar statusini o‘zgartirish`,
+    adminCrudGuide(),
   ].join('\n');
 
   await sendMessage(chatId, text, {
@@ -528,6 +583,19 @@ export async function handleTelegramUpdate(update) {
   if (cmd === '/start') {
     await handleStart(chatId, admin, fromId);
     return { handled: true, cmd: '/start' };
+  }
+  if (text === '🧥 Kolleksiya') {
+    await handleCatalog(chatId);
+    return { handled: true, cmd: 'menu:catalog' };
+  }
+  if (text === '📦 Buyurtmalarim' || text === '📦 Buyurtmalar') {
+    await handleOrders(chatId, fromId, admin);
+    return { handled: true, cmd: 'menu:orders' };
+  }
+  if (text === '🔐 Admin Panel') {
+    if (!admin) return { handled: true, denied: true };
+    await handleAdminPanel(chatId, true);
+    return { handled: true, cmd: 'menu:admin' };
   }
   if (cmd === '/help') {
     await handleHelp(chatId, admin);

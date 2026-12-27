@@ -21,6 +21,7 @@ export function AuthProvider({ children }) {
   const [pendingAction, setPendingAction] = useState(null);
 
   useEffect(() => {
+    let hasSession = false;
     try {
       const raw = localStorage.getItem(AUTH_STORAGE_KEY);
       if (raw) {
@@ -28,7 +29,21 @@ export function AuthProvider({ children }) {
         if (parsed?.user && parsed?.token) {
           setUser(parsed.user);
           setToken(parsed.token);
+          hasSession = true;
         }
+      }
+    } catch {
+      // Ignore storage errors
+    }
+
+    // Show login/register modal once per session on storefront entry if unauthenticated
+    try {
+      const path = window.location.pathname;
+      const alreadyPrompted = sessionStorage.getItem('asl_auth_prompted_v1');
+      const isPublicStore = path === '/' || path === '/miniapp';
+      if (!hasSession && isPublicStore && !alreadyPrompted) {
+        sessionStorage.setItem('asl_auth_prompted_v1', '1');
+        setTimeout(() => setModalOpen(true), 250);
       }
     } catch {
       // Ignore storage errors

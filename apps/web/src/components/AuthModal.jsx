@@ -165,6 +165,22 @@ export function AuthModal({ open, hasPendingItem = false, onClose, onSuccess }) 
               ? 'Kirish'
               : 'Hisob yaratish'}
           </button>
+
+          {/* Ready slot for future Google / Email OAuth integration */}
+          <div className="pt-2 space-y-2">
+            <div className="flex items-center gap-2 text-[10px] uppercase tracking-[0.16em] text-mist/35">
+              <span className="flex-1 h-px bg-slateBorder" />
+              <span>yoki</span>
+              <span className="flex-1 h-px bg-slateBorder" />
+            </div>
+            <button
+              type="button"
+              disabled
+              className="w-full h-10 rounded-xl bg-obsidian border border-slateBorder text-mist/45 text-[11px] font-medium flex items-center justify-center gap-2 cursor-not-allowed"
+            >
+              <span>Google / Email bilan kirish (tez orada)</span>
+            </button>
+          </div>
         </form>
       </div>
     </div>
