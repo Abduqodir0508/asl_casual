@@ -256,13 +256,13 @@ export function OuterwearCarousel({
                   )}
                 </div>
 
-                {/* Pure cutout showcase image */}
-                <div className="relative aspect-[3/4] w-full flex items-center justify-center overflow-hidden p-2 pt-8 pb-14">
+                {/* Pure cutout showcase image — uniform rounded corners, edge-to-edge */}
+                <div className="relative aspect-[3/4] w-full rounded-[inherit] flex items-center justify-center overflow-hidden bg-obsidian">
                   <img
                     src={product.images?.[0] || '/products/asl-wool-stone.jpg'}
                     alt={product.title}
                     draggable={false}
-                    className={`w-full h-full object-contain object-center apparel-cutout-shadow transition-transform duration-700 ${
+                    className={`w-full h-full object-cover object-center rounded-[inherit] transition-transform duration-700 ${
                       isCenter ? 'scale-[1.03]' : 'scale-100'
                     }`}
                   />

@@ -42,13 +42,15 @@ export function ProductCard({
           : 'border-slateBorder hover:border-stone/45'
       }`}
     >
-      {/* Studio Image Slot + Bookmark + Terrapro Hover Slide-Up Panel (Desktop) */}
-      <div className="relative aspect-[3/4] apparel-cutout-frame overflow-hidden p-1.5 sm:p-2 pt-8 sm:pt-9 pb-2 sm:pb-3">
+      {/* Studio Image Slot — Uniform rounded corners, clean edge-to-edge fill */}
+      <div className="relative aspect-[3/4] w-full rounded-t-2xl overflow-hidden bg-obsidian">
         <img
           src={activeImage}
           alt={`${product.title} — ${color}`}
-          className="w-full h-full object-contain object-center apparel-cutout-shadow group-hover:scale-[1.04] transition-all duration-500"
+          className="w-full h-full object-cover object-center rounded-[inherit] group-hover:scale-[1.04] transition-all duration-500"
         />
+        {/* Soft bottom vignette so glass panel reads cleanly without blocking silhouette */}
+        <div className="hidden md:block pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-black/55 via-black/15 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
 
         {/* Top Bar: Discount badge (left) + Izbranniy / Bookmark (right) */}
         <div className="absolute top-2 left-2 right-2 sm:top-3 sm:left-3 sm:right-3 z-10 flex items-center justify-between gap-1.5">
@@ -81,18 +83,18 @@ export function ProductCard({
           </button>
         </div>
 
-        {/* Terrapro-style Smooth Slide-Up Panel (Desktop md+ hover only) */}
-        <div className="hidden md:flex flex-col gap-2.5 absolute inset-x-0 bottom-0 z-20 p-3.5 bg-obsidian/92 backdrop-blur-md border-t border-slateBorder/90 translate-y-full opacity-0 group-hover:translate-y-0 group-hover:opacity-100 transition-all duration-300 ease-out">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[10px] uppercase tracking-[0.16em] text-mist/60">
+        {/* Frosted Glass Floating Hover Panel (Desktop md+ hover only) */}
+        <div className="hidden md:flex flex-col gap-2 absolute inset-x-2.5 bottom-2.5 z-20 p-2.5 rounded-xl bg-neutral-950/50 backdrop-blur-md border border-white/15 shadow-[0_12px_32px_rgba(0,0,0,0.45)] translate-y-3 opacity-0 pointer-events-none group-hover:translate-y-0 group-hover:opacity-100 group-hover:pointer-events-auto transition-all duration-300 ease-out">
+          <div className="flex items-center justify-between gap-2 px-0.5">
+            <span className="text-[10px] font-medium uppercase tracking-[0.16em] text-white/80 drop-shadow">
               {t(lang, 'selectSize')}
             </span>
-            <span className="text-[10px] text-stone tabular-nums">
+            <span className="text-[10px] font-medium text-stone tabular-nums drop-shadow">
               {inStock ? `${product.stock} ${lang === 'ru' ? 'шт.' : 'dona'}` : t(lang, 'outOfStock')}
             </span>
           </div>
 
-          <div className="flex items-center gap-1.5 flex-wrap">
+          <div className="flex items-center gap-1 flex-wrap">
             {sizes.slice(0, 5).map((sz) => {
               const active = size === sz;
               return (
@@ -103,10 +105,10 @@ export function ProductCard({
                     e.stopPropagation();
                     setSize(sz);
                   }}
-                  className={`flex-1 min-w-[34px] h-8 px-2 rounded-lg text-[11px] font-semibold border transition-all ${
+                  className={`flex-1 min-w-[32px] h-7 px-1.5 rounded-lg text-[11px] font-semibold border transition-all backdrop-blur-sm ${
                     active
-                      ? 'bg-offwhite text-obsidian border-offwhite'
-                      : 'bg-charcoal text-mist/85 border-slateBorder hover:border-stone/60 hover:text-offwhite'
+                      ? 'bg-offwhite text-obsidian border-offwhite shadow-sm'
+                      : 'bg-black/45 text-white/90 border-white/20 hover:bg-black/65 hover:border-stone/70'
                   }`}
                 >
                   {sz}
@@ -119,7 +121,7 @@ export function ProductCard({
             type="button"
             disabled={!inStock}
             onClick={handleAdd}
-            className="w-full min-h-[42px] px-3 rounded-xl bg-stone text-obsidian text-[11px] font-bold uppercase tracking-[0.12em] flex items-center justify-center gap-1.5 hover:bg-offwhite active:scale-[0.99] transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+            className="w-full min-h-[40px] px-3 rounded-lg bg-stone/95 text-obsidian text-[11px] font-bold uppercase tracking-[0.12em] flex items-center justify-center gap-1.5 hover:bg-offwhite active:scale-[0.99] transition-all shadow-sm disabled:opacity-40 disabled:cursor-not-allowed"
           >
             {added ? (
               <>
