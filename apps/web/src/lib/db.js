@@ -50,15 +50,47 @@ export function verifyPassword(password, storedHash) {
 }
 
 function getTokenSecret() {
-  return process.env.AUTH_SECRET || process.env.ADMIN_API_KEY || 'asl_casual_session_secret_2026';
+  const secret = String(process.env.AUTH_SECRET || process.env.ADMIN_API_KEY || '').trim();
+  if (!secret) {
+    if (!globalThis.__asl_ephemeral_secret__) {
+      globalThis.__asl_ephemeral_secret__ = crypto.randomBytes(32).toString('hex');
+    }
+    return globalThis.__asl_ephemeral_secret__;
+  }
+  return secret;
 }
 
 export function signUserToken(user) {
   const payload = Buffer.from(
-    JSON.stringify({ id: user.id, phone: user.phone, name: user.name, role: user.role || 'user', exp: Date.now() + 30 * 24 * 60 * 60 * 1000 })
+    JSON.stringify({
+      id: user.id,
+      phone: user.phone,
+      name: user.name,
+      role: user.role || 'user',
+      exp: Date.now() + 30 * 24 * 60 * 60 * 1000,
+    })
   ).toString('base64url');
   const sig = crypto.createHmac('sha256', getTokenSecret()).update(payload).digest('base64url');
   return `${payload}.${sig}`;
+}
+
+export function verifyUserToken(token) {
+  if (!token || typeof token !== 'string' || !token.includes('.')) return null;
+  const [payload, sig] = token.split('.');
+  if (!payload || !sig) return null;
+  const expected = crypto.createHmac('sha256', getTokenSecret()).update(payload).digest('base64url');
+  const sigBuf = Buffer.from(sig);
+  const expBuf = Buffer.from(expected);
+  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+    return null;
+  }
+  try {
+    const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf-8'));
+    if (!data?.id || (data.exp && Date.now() > data.exp)) return null;
+    return data;
+  } catch {
+    return null;
+  }
 }
 
 export function sanitizeUser(user) {
@@ -675,6 +707,18 @@ export async function listOrders({ tgUserId } = {}) {
   );
 }
 
+export async function listOrdersForUser({ userId, phone } = {}) {
+  const normalizedPhone = normalizePhone(phone);
+  if (!userId && !normalizedPhone) return [];
+
+  const all = await listOrders();
+  return all.filter((o) => {
+    if (userId && o.user_id && String(o.user_id) === String(userId)) return true;
+    if (normalizedPhone && normalizePhone(o.phone) === normalizedPhone) return true;
+    return false;
+  });
+}
+
 export async function createOrder(orderData) {
   const now = new Date().toISOString();
   const allProducts = await listProducts();
@@ -704,6 +748,7 @@ export async function createOrder(orderData) {
   const order = {
     id: `ORD-${crypto.randomUUID().slice(0, 6).toUpperCase()}`,
     source: orderData.source,
+    user_id: orderData.user_id || null,
     customer_name: orderData.customer_name,
     phone: orderData.phone,
     tg_user_id: orderData.tg_user_id,
@@ -796,36 +841,62 @@ export async function updateOrderStatus(orderId, status) {
   return db.orders[idx];
 }
 
-// Direct Telegram Bot API alert to ADMIN_TG_IDS
+// Direct Telegram Bot API alert to ADMIN_TG_IDS (configured strictly via env vars)
 async function notifyTelegramAdmins(order) {
-  const token = process.env.TELEGRAM_BOT_TOKEN;
-  const adminIds = (process.env.ADMIN_TG_IDS || '')
+  const token = String(process.env.TELEGRAM_BOT_TOKEN || '').trim();
+  const adminIds = String(process.env.ADMIN_TG_IDS || '')
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);
 
   if (!token || adminIds.length === 0) return;
 
-  const lines = [
-    `🛍 *YANGI BUYURTMA — ASL CASUAL*`,
-    `━━━━━━━━━━━━━━━━━━`,
-    `🆔 ID: \`${order.id}\``,
-    `📍 Manba: *${String(order.source).toUpperCase()}*`,
-    `👤 Mijoz: ${order.customer_name}`,
-    `📞 Telefon: ${order.phone}`,
-    order.address ? `🏠 Manzil: ${order.address}` : null,
-    order.coordinates?.lat && order.coordinates?.lng
-      ? `🗺 Xarita: https://maps.google.com/?q=${order.coordinates.lat},${order.coordinates.lng}`
-      : null,
-    order.notes ? `📝 Izoh: ${order.notes}` : null,
-    ``,
-    `*Mahsulotlar:*`,
-    ...(order.items_json || []).map(
-      (i) => `• ${i.title} (${i.size} / ${i.color}) × ${i.qty} = ${Number(i.line_total_uzs).toLocaleString('ru-RU')} so'm`
-    ),
-    ``,
-    `💰 *Jami: ${Number(order.total_uzs).toLocaleString('ru-RU')} so'm*`,
+  const esc = (s) =>
+    String(s || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+
+  const coords = order.coordinates?.lat && order.coordinates?.lng ? order.coordinates : null;
+  const gmapsUrl = coords
+    ? `https://maps.google.com/?q=${coords.lat},${coords.lng}`
+    : null;
+  const yandexUrl = coords
+    ? `https://yandex.uz/maps/?pt=${coords.lng},${coords.lat}&z=16&l=map`
+    : null;
+
+  const userLines = [
+    `👤 <b>Mijoz:</b> ${esc(order.customer_name)}`,
+    `📞 <b>Telefon:</b> ${esc(order.phone)}`,
+    order.tg_username ? `💬 <b>Telegram:</b> @${esc(order.tg_username.replace(/^@/, ''))}` : null,
+    order.tg_user_id ? `🪪 <b>TG ID:</b> <code>${esc(order.tg_user_id)}</code>` : null,
+    order.user_id ? `🔑 <b>User ID:</b> <code>${esc(order.user_id)}</code>` : null,
   ].filter(Boolean);
+
+  const itemLines = (order.items_json || []).map(
+    (i, idx) =>
+      `${idx + 1}. <b>${esc(i.title)}</b>\n    O‘lcham: ${esc(i.size)} | Rang: ${esc(i.color)} | ${i.qty} dona × ${Number(i.unit_price_uzs).toLocaleString('ru-RU')} = <b>${Number(i.line_total_uzs).toLocaleString('ru-RU')} so'm</b>`
+  );
+
+  const lines = [
+    `🛍 <b>YANGI BUYURTMA — ASL CASUAL</b>`,
+    `━━━━━━━━━━━━━━━━━━`,
+    `🆔 <b>Buyurtma:</b> <code>${esc(order.id)}</code>`,
+    `📍 <b>Manba:</b> ${esc(String(order.source || 'web').toUpperCase())}`,
+    ``,
+    ...userLines,
+    ``,
+    order.address ? `🏠 <b>Manzil:</b> ${esc(order.address)}` : null,
+    coords
+      ? `🗺 <b>Xarita:</b> <a href="${gmapsUrl}">Google Maps</a> · <a href="${yandexUrl}">Yandex Maps</a>\n📌 <code>${coords.lat}, ${coords.lng}</code>`
+      : null,
+    order.notes ? `📝 <b>Izoh:</b> ${esc(order.notes)}` : null,
+    ``,
+    `<b>Buyurtma tarkibi:</b>`,
+    ...itemLines,
+    ``,
+    `💰 <b>JAMI: ${Number(order.total_uzs).toLocaleString('ru-RU')} so'm</b>`,
+  ].filter((l) => l !== null);
 
   const text = lines.join('\n');
 
@@ -837,7 +908,8 @@ async function notifyTelegramAdmins(order) {
         body: JSON.stringify({
           chat_id: chatId,
           text,
-          parse_mode: 'Markdown',
+          parse_mode: 'HTML',
+          disable_web_page_preview: true,
         }),
       })
     )

@@ -37,7 +37,7 @@ npm run dev:web
 
 Open:
 - Storefront / Mini App: http://localhost:3000
-- Admin Console: http://localhost:3000/admin (default local key: `asl_admin_change_me_2026`)
+- Restricted Admin Console: set `ADMIN_API_KEY` in `.env.local` and open your unlinked console route.
 - API Health: http://localhost:3000/api/health
 - Realtime SSE Stream: http://localhost:3000/api/events
 
@@ -66,7 +66,7 @@ Out of the box, the server uses a persistent local JSON database (`apps/web/data
    TELEGRAM_BOT_TOKEN=123456:ABC...
    ADMIN_TG_IDS=YOUR_NUMERIC_TG_ID
    API_BASE_URL=http://localhost:3000
-   ADMIN_API_KEY=asl_admin_change_me_2026
+   ADMIN_API_KEY=your_strong_random_secret_here
    WEB_APP_URL=https://your-deployed-domain.com
    ```
 3. Start the bot:

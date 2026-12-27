@@ -30,7 +30,7 @@ export function BagDrawer({
   onClearBag,
 }) {
   const { isMiniApp, tgUser, haptic } = useTelegram();
-  const { user, isAuthenticated, openAuthModal } = useAuth();
+  const { user, token, isAuthenticated, openAuthModal } = useAuth();
 
   const [guestName, setGuestName] = useState('');
   const [guestPhone, setGuestPhone] = useState('+998 ');
@@ -77,9 +77,12 @@ export function BagDrawer({
     setSubmitting(true);
 
     try {
+      const headers = { 'Content-Type': 'application/json' };
+      if (token) headers.Authorization = `Bearer ${token}`;
+
       const res = await fetch('/api/orders', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           source: isMiniApp ? 'miniapp' : 'web',
           customer_name: user?.name || guestName,

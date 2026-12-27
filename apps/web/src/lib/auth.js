@@ -1,7 +1,12 @@
 import crypto from 'node:crypto';
 
+/**
+ * Strictly reads ADMIN_API_KEY from server environment variables.
+ * Fails closed (returns null) when unconfigured — zero hardcoded passwords.
+ */
 export function getAdminKey() {
-  return process.env.ADMIN_API_KEY || 'asl_admin_change_me_2026';
+  const key = String(process.env.ADMIN_API_KEY || '').trim();
+  return key.length > 0 ? key : null;
 }
 
 /**
@@ -31,6 +36,7 @@ function safeEqual(a, b) {
 
 export function isAdminRequest(request) {
   const expected = getAdminKey();
+  if (!expected) return false; // Fail closed when ADMIN_API_KEY env var is missing
   const headerKey = request.headers.get('x-admin-key');
   const authHeader = request.headers.get('authorization');
   const bearer = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : null;

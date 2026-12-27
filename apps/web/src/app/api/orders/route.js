@@ -1,4 +1,4 @@
-import { listOrders, createOrder } from '@/lib/db';
+import { listOrders, createOrder, verifyUserToken } from '@/lib/db';
 import { isAdminRequest, unauthorizedResponse } from '@/lib/auth';
 import { validateOrderInput } from '@asl/shared';
 
@@ -30,6 +30,15 @@ export async function POST(request) {
     if (!valid) {
       return Response.json({ error: errors.join(', '), errors }, { status: 400 });
     }
+
+    // Attach verified user_id from session token if signed in
+    const authHeader = request.headers.get('authorization');
+    const bearer = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : null;
+    const sessionUser = bearer ? verifyUserToken(bearer) : null;
+    if (sessionUser?.id) {
+      data.user_id = sessionUser.id;
+    }
+
     const order = await createOrder(data);
     return Response.json({ order }, { status: 201 });
   } catch (err) {

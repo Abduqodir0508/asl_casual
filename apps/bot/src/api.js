@@ -1,5 +1,5 @@
 const API_BASE = (process.env.API_BASE_URL || 'http://localhost:3000').replace(/\/$/, '');
-const ADMIN_KEY = process.env.ADMIN_API_KEY || 'asl_admin_change_me_2026';
+const ADMIN_KEY = String(process.env.ADMIN_API_KEY || '').trim();
 
 async function request(path, options = {}) {
   const res = await fetch(`${API_BASE}${path}`, {

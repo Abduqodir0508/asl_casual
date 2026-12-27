@@ -8,6 +8,7 @@ import { ACMonogram } from './ACMonogram';
 import { OuterwearCarousel } from './OuterwearCarousel';
 import { ProductCard } from './ProductCard';
 import { BagDrawer } from './BagDrawer';
+import { MobileBottomNav } from './MobileBottomNav';
 import { useRealtimeProducts } from '@/hooks/useRealtimeProducts';
 import { useTelegram } from './TelegramProvider';
 import { useAuth } from './AuthProvider';
@@ -25,6 +26,8 @@ export function Storefront({ initialProducts = [], initialCategories = [] }) {
   const [lang, setLang] = useState('uz');
   const [category, setCategory] = useState('all');
   const [search, setSearch] = useState('');
+  const [sortBy, setSortBy] = useState('default');
+  const [mobileTab, setMobileTab] = useState('home');
   const [bagOpen, setBagOpen] = useState(false);
   const [bag, setBag] = useState([]);
 
@@ -65,7 +68,7 @@ export function Storefront({ initialProducts = [], initialCategories = [] }) {
   }, [categories, lang]);
 
   const filteredProducts = useMemo(() => {
-    return products.filter((p) => {
+    const list = products.filter((p) => {
       if (category !== 'all' && p.category !== category) return false;
       if (search.trim()) {
         const q = search.toLowerCase();
@@ -77,7 +80,14 @@ export function Storefront({ initialProducts = [], initialCategories = [] }) {
       }
       return true;
     });
-  }, [products, category, search]);
+    if (sortBy === 'price_asc') {
+      return [...list].sort((a, b) => Number(a.price_uzs) - Number(b.price_uzs));
+    }
+    if (sortBy === 'price_desc') {
+      return [...list].sort((a, b) => Number(b.price_uzs) - Number(a.price_uzs));
+    }
+    return list;
+  }, [products, category, search, sortBy]);
 
   const commitToBag = useCallback(
     ({ product, size, color }) => {
@@ -137,7 +147,7 @@ export function Storefront({ initialProducts = [], initialCategories = [] }) {
   };
 
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className="min-h-screen flex flex-col pb-20 md:pb-0">
       {/* Sticky Minimal Luxury Header (NO public Admin link) */}
       <header className="sticky top-0 z-40 bg-obsidian/85 backdrop-blur-xl border-b border-slateBorder/80">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
@@ -194,12 +204,15 @@ export function Storefront({ initialProducts = [], initialCategories = [] }) {
               ))}
             </div>
 
-            {/* Account Button */}
+            {/* Account Button (Desktop links to /profile) */}
             {isAuthenticated ? (
-              <div className="hidden sm:flex items-center gap-1.5 h-9 pl-3 pr-1.5 rounded-full bg-charcoal border border-slateBorder">
-                <span className="text-[11px] text-offwhite max-w-[90px] truncate">
+              <div className="hidden md:flex items-center gap-1.5 h-9 pl-3 pr-1.5 rounded-full bg-charcoal border border-slateBorder">
+                <Link
+                  href="/profile"
+                  className="text-[11px] text-offwhite hover:text-stone max-w-[100px] truncate transition-colors"
+                >
                   {user.name}
-                </span>
+                </Link>
                 <button
                   type="button"
                   onClick={logout}
@@ -213,25 +226,25 @@ export function Storefront({ initialProducts = [], initialCategories = [] }) {
               <button
                 type="button"
                 onClick={() => openAuthModal()}
-                className="h-9 px-3 rounded-full bg-charcoal border border-slateBorder flex items-center gap-1.5 text-mist hover:text-offwhite hover:border-stone/50 transition-colors"
+                className="hidden md:flex h-9 px-3 rounded-full bg-charcoal border border-slateBorder items-center gap-1.5 text-mist hover:text-offwhite hover:border-stone/50 transition-colors"
                 aria-label="Sign in"
               >
                 <User className="w-3.5 h-3.5 text-stone" />
-                <span className="hidden sm:inline text-[11px] uppercase tracking-[0.12em]">
+                <span className="text-[11px] uppercase tracking-[0.12em]">
                   Kirish
                 </span>
               </button>
             )}
 
-            {/* Bag Trigger */}
+            {/* Bag Trigger (Desktop only — mobile uses bottom nav Korzina to avoid duplicate button) */}
             <button
               type="button"
               onClick={() => setBagOpen(true)}
-              className="relative h-9 px-3.5 rounded-full bg-charcoal border border-slateBorder flex items-center gap-2 text-offwhite hover:border-stone/60 transition-colors"
+              className="hidden md:flex relative h-9 px-3.5 rounded-full bg-charcoal border border-slateBorder items-center gap-2 text-offwhite hover:border-stone/60 transition-colors"
               aria-label={t(lang, 'bag')}
             >
               <ShoppingBag className="w-4 h-4 text-stone" />
-              <span className="hidden sm:inline text-[11px] uppercase tracking-[0.16em]">
+              <span className="text-[11px] uppercase tracking-[0.16em]">
                 {t(lang, 'bag')}
               </span>
               {bagCount > 0 && (
@@ -287,15 +300,28 @@ export function Storefront({ initialProducts = [], initialCategories = [] }) {
               </p>
             </div>
 
-            <div className="relative w-full md:w-72">
-              <Search className="w-4 h-4 text-mist/40 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder={t(lang, 'searchPlaceholder')}
-                className="w-full h-11 pl-10 pr-4 rounded-xl bg-charcoal border border-slateBorder text-sm text-offwhite placeholder:text-mist/35 focus:outline-none focus:border-stone"
-              />
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full md:w-auto">
+              <div className="relative w-full md:w-64">
+                <Search className="w-4 h-4 text-mist/40 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  id="catalog-search-input"
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder={t(lang, 'searchPlaceholder')}
+                  className="w-full h-11 pl-10 pr-4 rounded-xl bg-charcoal border border-slateBorder text-sm text-offwhite placeholder:text-mist/35 focus:outline-none focus:border-stone"
+                />
+              </div>
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value)}
+                aria-label="Sort"
+                className="h-11 px-3 rounded-xl bg-charcoal border border-slateBorder text-xs text-offwhite focus:outline-none focus:border-stone"
+              >
+                <option value="default">{lang === 'ru' ? 'По умолчанию' : 'Saralash'}</option>
+                <option value="price_asc">{lang === 'ru' ? 'Сначала дешевле' : 'Arzondan qimmatga'}</option>
+                <option value="price_desc">{lang === 'ru' ? 'Сначала дороже' : 'Qimmatdan arzonga'}</option>
+              </select>
             </div>
           </div>
 
@@ -400,6 +426,27 @@ export function Storefront({ initialProducts = [], initialCategories = [] }) {
         onUpdateQty={handleUpdateQty}
         onRemoveItem={handleRemoveItem}
         onClearBag={() => setBag([])}
+      />
+
+      {/* Mobile-Only Fixed Bottom Navigation Bar (hidden on md+) */}
+      <MobileBottomNav
+        activeTab={bagOpen ? 'bag' : mobileTab}
+        bagCount={bagCount}
+        onSelectHome={() => {
+          setMobileTab('home');
+          setBagOpen(false);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+        onSelectCatalog={() => {
+          setMobileTab('catalog');
+          setBagOpen(false);
+          const el = document.getElementById('collection');
+          el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }}
+        onOpenBag={() => {
+          setMobileTab('bag');
+          setBagOpen(true);
+        }}
       />
     </div>
   );
