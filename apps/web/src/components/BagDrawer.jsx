@@ -19,6 +19,7 @@ import { formatUZS, BRAND, t } from '@asl/shared';
 import { useTelegram } from './TelegramProvider';
 import { useAuth } from './AuthProvider';
 import { ToshkentMapPicker } from './ToshkentMapPicker';
+import { AnimatedPrice } from './AnimatedPrice';
 
 export function BagDrawer({
   open,
@@ -276,8 +277,8 @@ export function BagDrawer({
                             <Plus className="w-3 h-3" />
                           </button>
                         </div>
-                        <span className="text-xs font-semibold text-offwhite tabular-nums">
-                          {formatUZS(item.product.price_uzs * item.qty, lang)}
+                        <span className="text-xs font-semibold text-offwhite">
+                          <AnimatedPrice value={item.product.price_uzs * item.qty} lang={lang} />
                         </span>
                       </div>
                     </div>
@@ -367,57 +368,61 @@ export function BagDrawer({
           )}
         </div>
 
-        {/* Footer */}
-        {!createdOrder && items.length > 0 && (
-          <div className="p-6 border-t border-slateBorder bg-charcoal/60 space-y-3">
+        {/* Footer — Always displays animated total so removing/emptying rolls smoothly to 0 */}
+        {!createdOrder && (
+          <div className="p-4 sm:p-6 border-t border-slateBorder bg-charcoal/60 space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-xs uppercase tracking-[0.18em] text-mist/60">
                 {t(lang, 'subtotal')}
               </span>
-              <span className="text-xl font-semibold text-offwhite tabular-nums">
-                {formatUZS(subtotal, lang)}
+              <span className="text-xl font-semibold text-offwhite">
+                <AnimatedPrice value={subtotal} lang={lang} duration={460} />
               </span>
             </div>
 
-            <button
-              type="submit"
-              form="asl-checkout-form"
-              disabled={submitting}
-              className="w-full min-h-[48px] rounded-xl bg-stone text-obsidian text-xs font-bold uppercase tracking-[0.16em] hover:bg-offwhite transition-colors disabled:opacity-50"
-            >
-              {submitting ? '...' : t(lang, 'placeOrder')}
-            </button>
+            {items.length > 0 && (
+              <>
+                <button
+                  type="submit"
+                  form="asl-checkout-form"
+                  disabled={submitting}
+                  className="w-full min-h-[48px] rounded-xl bg-stone text-obsidian text-xs font-bold uppercase tracking-[0.16em] hover:bg-offwhite transition-colors disabled:opacity-50"
+                >
+                  {submitting ? '...' : t(lang, 'placeOrder')}
+                </button>
 
-            {/* Security & Privacy Policy Badge directly under BUYURTMA BERISH */}
-            <Link
-              href="/privacy-policy"
-              onClick={onClose}
-              className="flex items-center justify-center gap-1.5 text-[10px] text-mist/60 hover:text-stone transition-colors text-center leading-snug"
-            >
-              <ShieldCheck className="w-3.5 h-3.5 text-stone shrink-0" />
-              <span>
-                {t(lang, 'secureCheckoutBadge')} | {t(lang, 'privacyAndTerms')}
-              </span>
-            </Link>
+                {/* Security & Privacy Policy Badge directly under BUYURTMA BERISH */}
+                <Link
+                  href="/privacy-policy"
+                  onClick={onClose}
+                  className="flex items-center justify-center gap-1.5 text-[10px] text-mist/60 hover:text-stone transition-colors text-center leading-snug"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5 text-stone shrink-0" />
+                  <span>
+                    {t(lang, 'secureCheckoutBadge')} | {t(lang, 'privacyAndTerms')}
+                  </span>
+                </Link>
 
-            <div className="grid grid-cols-2 gap-2 pt-1">
-              <a
-                href={buildTelegramMessage()}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="h-10 rounded-xl bg-obsidian border border-slateBorder text-mist text-[11px] font-medium flex items-center justify-center gap-1.5 hover:border-stone/50 hover:text-offwhite transition-colors"
-              >
-                <Send className="w-3.5 h-3.5 text-stone" />
-                {t(lang, 'orderViaTelegram')}
-              </a>
-              <a
-                href={`tel:${BRAND.phoneRaw}`}
-                className="h-10 rounded-xl bg-obsidian border border-slateBorder text-mist text-[11px] font-medium flex items-center justify-center gap-1.5 hover:border-stone/50 hover:text-offwhite transition-colors"
-              >
-                <Phone className="w-3.5 h-3.5 text-stone" />
-                {t(lang, 'callAdmin')}
-              </a>
-            </div>
+                <div className="grid grid-cols-2 gap-2 pt-1">
+                  <a
+                    href={buildTelegramMessage()}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="h-10 rounded-xl bg-obsidian border border-slateBorder text-mist text-[11px] font-medium flex items-center justify-center gap-1.5 hover:border-stone/50 hover:text-offwhite transition-colors"
+                  >
+                    <Send className="w-3.5 h-3.5 text-stone" />
+                    {t(lang, 'orderViaTelegram')}
+                  </a>
+                  <a
+                    href={`tel:${BRAND.phoneRaw}`}
+                    className="h-10 rounded-xl bg-obsidian border border-slateBorder text-mist text-[11px] font-medium flex items-center justify-center gap-1.5 hover:border-stone/50 hover:text-offwhite transition-colors"
+                  >
+                    <Phone className="w-3.5 h-3.5 text-stone" />
+                    {t(lang, 'callAdmin')}
+                  </a>
+                </div>
+              </>
+            )}
           </div>
         )}
       </aside>

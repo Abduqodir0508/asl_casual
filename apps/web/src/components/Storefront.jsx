@@ -2,7 +2,7 @@
 
 import { useState, useMemo, useEffect, useCallback } from 'react';
 import Link from 'next/link';
-import { ShoppingBag, Search, Phone, Radio, User, LogOut } from 'lucide-react';
+import { ShoppingBag, Search, Phone, Radio, User, LogOut, Bookmark } from 'lucide-react';
 import { BRAND, t } from '@asl/shared';
 import { ACMonogram } from './ACMonogram';
 import { OuterwearCarousel } from './OuterwearCarousel';
@@ -10,6 +10,7 @@ import { ProductCard } from './ProductCard';
 import { BagDrawer } from './BagDrawer';
 import { MobileBottomNav } from './MobileBottomNav';
 import { useRealtimeProducts } from '@/hooks/useRealtimeProducts';
+import { useWishlist } from '@/hooks/useWishlist';
 import { useTelegram } from './TelegramProvider';
 import { useAuth } from './AuthProvider';
 
@@ -22,6 +23,7 @@ export function Storefront({ initialProducts = [], initialCategories = [] }) {
   );
   const { isMiniApp, haptic } = useTelegram();
   const { user, isAuthenticated, openAuthModal, logout } = useAuth();
+  const { wishlistIds, wishlistCount, toggleWishlist, isWishlisted } = useWishlist();
 
   const [lang, setLang] = useState('uz');
   const [category, setCategory] = useState('all');
@@ -60,16 +62,28 @@ export function Storefront({ initialProducts = [], initialCategories = [] }) {
       slug: 'all',
       name: lang === 'ru' ? 'Все модели' : 'Barchasi',
     };
+    const savedChip = {
+      slug: '__saved__',
+      name:
+        lang === 'ru'
+          ? `Избранное${wishlistCount > 0 ? ` (${wishlistCount})` : ''}`
+          : `Sevimlilar${wishlistCount > 0 ? ` (${wishlistCount})` : ''}`,
+      isSaved: true,
+    };
     const dynamic = (categories || []).map((c) => ({
       slug: c.slug || c.id,
       name: lang === 'ru' ? c.name_ru || c.name : c.name,
     }));
-    return [allChip, ...dynamic];
-  }, [categories, lang]);
+    return [allChip, savedChip, ...dynamic];
+  }, [categories, lang, wishlistCount]);
 
   const filteredProducts = useMemo(() => {
     const list = products.filter((p) => {
-      if (category !== 'all' && p.category !== category) return false;
+      if (category === '__saved__') {
+        if (!wishlistIds.includes(p.id)) return false;
+      } else if (category !== 'all' && p.category !== category) {
+        return false;
+      }
       if (search.trim()) {
         const q = search.toLowerCase();
         return (
@@ -87,7 +101,7 @@ export function Storefront({ initialProducts = [], initialCategories = [] }) {
       return [...list].sort((a, b) => Number(b.price_uzs) - Number(a.price_uzs));
     }
     return list;
-  }, [products, category, search, sortBy]);
+  }, [products, category, search, sortBy, wishlistIds]);
 
   const commitToBag = useCallback(
     ({ product, size, color }) => {
@@ -280,6 +294,8 @@ export function Storefront({ initialProducts = [], initialCategories = [] }) {
           loading={loading}
           onAddToBag={handleAddToBag}
           onQuickOrder={handleQuickOrder}
+          isWishlisted={isWishlisted}
+          onToggleWishlist={toggleWishlist}
         />
 
         {/* Full Collection Grid */}
@@ -334,12 +350,18 @@ export function Storefront({ initialProducts = [], initialCategories = [] }) {
                   key={cat.slug}
                   type="button"
                   onClick={() => setCategory(cat.slug)}
-                  className={`px-4 py-2 rounded-full text-xs font-medium whitespace-nowrap border transition-all ${
+                  className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-medium whitespace-nowrap border transition-all ${
                     active
                       ? 'bg-stone text-obsidian border-stone'
                       : 'bg-charcoal text-mist/75 border-slateBorder hover:border-mist/40 hover:text-offwhite'
                   }`}
                 >
+                  {cat.isSaved && (
+                    <Bookmark
+                      className="w-3.5 h-3.5"
+                      fill={active || wishlistCount > 0 ? 'currentColor' : 'none'}
+                    />
+                  )}
                   {cat.name}
                 </button>
               );
@@ -364,6 +386,8 @@ export function Storefront({ initialProducts = [], initialCategories = [] }) {
                   product={product}
                   lang={lang}
                   onAddToBag={handleAddToBag}
+                  wishlisted={isWishlisted(product.id)}
+                  onToggleWishlist={toggleWishlist}
                 />
               ))}
             </div>

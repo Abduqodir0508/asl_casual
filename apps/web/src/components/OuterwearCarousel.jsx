@@ -1,8 +1,9 @@
 'use client';
 
 import { useState, useRef, useEffect, useCallback } from 'react';
-import { ChevronLeft, ChevronRight, ShoppingBag, Check, Phone } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ShoppingBag, Check, Phone, Bookmark } from 'lucide-react';
 import { formatUZS, calcDiscountPercent, categoryLabel, BRAND, t } from '@asl/shared';
+import { AnimatedPrice } from './AnimatedPrice';
 
 const AUTO_ROTATE_MS = 3800;
 const RESUME_AFTER_MS = 5000;
@@ -13,6 +14,8 @@ export function OuterwearCarousel({
   onAddToBag,
   onQuickOrder,
   loading = false,
+  isWishlisted,
+  onToggleWishlist,
 }) {
   const [activeIndex, setActiveIndex] = useState(0);
   const [dragOffset, setDragOffset] = useState(0);
@@ -263,19 +266,39 @@ export function OuterwearCarousel({
                       </span>
                     )}
                   </div>
-                  <span
-                    className={`px-2.5 py-1 rounded-full text-[10px] font-medium backdrop-blur border tabular-nums ${
-                      Number(product.stock) > 0
-                        ? 'bg-obsidian/80 border-slateBorder text-mist/90'
-                        : 'bg-obsidian/90 border-red-900/50 text-red-300/90'
-                    }`}
-                  >
-                    {Number(product.stock) > 0
-                      ? product.stock <= 10
-                        ? t(lang, 'onlyLeft', { n: product.stock })
-                        : `${product.stock} ${t(lang, 'inStock')}`
-                      : t(lang, 'outOfStock')}
-                  </span>
+                  <div className="flex items-center gap-1.5 pointer-events-auto">
+                    <span
+                      className={`px-2.5 py-1 rounded-full text-[10px] font-medium backdrop-blur border tabular-nums ${
+                        Number(product.stock) > 0
+                          ? 'bg-obsidian/80 border-slateBorder text-mist/90'
+                          : 'bg-obsidian/90 border-red-900/50 text-red-300/90'
+                      }`}
+                    >
+                      {Number(product.stock) > 0
+                        ? product.stock <= 10
+                          ? t(lang, 'onlyLeft', { n: product.stock })
+                          : `${product.stock} ${t(lang, 'inStock')}`
+                        : t(lang, 'outOfStock')}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onToggleWishlist?.(product.id);
+                      }}
+                      aria-label="Save to favorites"
+                      className={`w-8 h-8 rounded-full backdrop-blur border flex items-center justify-center transition-all ${
+                        isWishlisted?.(product.id)
+                          ? 'bg-stone text-obsidian border-stone'
+                          : 'bg-obsidian/80 text-offwhite border-slateBorder hover:border-stone/60'
+                      }`}
+                    >
+                      <Bookmark
+                        className="w-3.5 h-3.5"
+                        fill={isWishlisted?.(product.id) ? 'currentColor' : 'none'}
+                      />
+                    </button>
+                  </div>
                 </div>
 
                 <div className="relative aspect-[3/4] w-full flex items-center justify-center overflow-hidden p-2 pt-8 pb-12">
@@ -347,8 +370,8 @@ export function OuterwearCarousel({
                     {formatUZS(activeProduct.compare_price_uzs, lang)}
                   </p>
                 )}
-              <p className="text-xl sm:text-2xl font-semibold text-offwhite tabular-nums tracking-tight">
-                {formatUZS(activeProduct.price_uzs, lang)}
+              <p className="text-xl sm:text-2xl font-semibold text-offwhite tracking-tight">
+                <AnimatedPrice value={activeProduct.price_uzs} lang={lang} />
               </p>
             </div>
           </div>

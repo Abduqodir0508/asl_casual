@@ -1,22 +1,28 @@
 'use client';
 
 import { useState } from 'react';
-import { ShoppingBag, Check } from 'lucide-react';
+import { ShoppingBag, Check, Bookmark } from 'lucide-react';
 import { formatUZS, calcDiscountPercent, categoryLabel, t } from '@asl/shared';
 
-export function ProductCard({ product, lang = 'uz', onAddToBag }) {
-  const [size, setSize] = useState(
-    Array.isArray(product.sizes) && product.sizes.includes('L')
-      ? 'L'
-      : product.sizes?.[0] || 'L'
-  );
+export function ProductCard({
+  product,
+  lang = 'uz',
+  onAddToBag,
+  wishlisted = false,
+  onToggleWishlist,
+}) {
+  const sizes = Array.isArray(product.sizes) && product.sizes.length > 0
+    ? product.sizes
+    : ['S', 'M', 'L', 'XL'];
+  const [size, setSize] = useState(sizes.includes('L') ? 'L' : sizes[0]);
   const [color, setColor] = useState(product.colors?.[0]?.name || 'Classic');
   const [added, setAdded] = useState(false);
 
   const discount = calcDiscountPercent(product.price_uzs, product.compare_price_uzs);
   const inStock = Number(product.stock) > 0;
 
-  const handleAdd = () => {
+  const handleAdd = (e) => {
+    e?.stopPropagation();
     if (!inStock) return;
     const ok = onAddToBag({ product, size, color });
     if (ok !== false) {
@@ -27,41 +33,111 @@ export function ProductCard({ product, lang = 'uz', onAddToBag }) {
 
   return (
     <article className="group bg-charcoal border border-slateBorder rounded-2xl overflow-hidden flex flex-col hover:border-stone/45 transition-all duration-300">
-      {/* Studio Image Slot */}
-      <div className="relative aspect-[3/4] apparel-cutout-frame overflow-hidden p-1.5 sm:p-2 pt-7 sm:pt-8 pb-2 sm:pb-3">
+      {/* Studio Image Slot + Bookmark + Terrapro Hover Slide-Up Panel (Desktop) */}
+      <div className="relative aspect-[3/4] apparel-cutout-frame overflow-hidden p-1.5 sm:p-2 pt-8 sm:pt-9 pb-2 sm:pb-3">
         <img
           src={product.images?.[0] || '/products/asl-wool-stone.jpg'}
           alt={product.title}
-          className="w-full h-full object-contain object-center apparel-cutout-shadow group-hover:scale-[1.05] transition-transform duration-700"
+          className="w-full h-full object-contain object-center apparel-cutout-shadow group-hover:scale-[1.04] transition-transform duration-700"
         />
-        <div className="absolute top-2 left-2 right-2 sm:top-3 sm:left-3 sm:right-3 flex items-center justify-between gap-1">
-          {discount > 0 ? (
-            <span className="px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-stone text-obsidian text-[9px] sm:text-[10px] font-bold uppercase tracking-[0.08em] tabular-nums">
-              {t(lang, 'saleBadge', { n: discount })}
-            </span>
-          ) : (
-            <span />
-          )}
-          <span
-            className={`px-1.5 py-0.5 sm:px-2 rounded-full text-[9px] sm:text-[10px] backdrop-blur border tabular-nums truncate max-w-[62%] ${
-              inStock
-                ? 'bg-obsidian/80 border-slateBorder text-mist/85'
-                : 'bg-obsidian/90 border-red-900/50 text-red-300'
+
+        {/* Top Bar: Discount badge (left) + Izbranniy / Bookmark (right) */}
+        <div className="absolute top-2 left-2 right-2 sm:top-3 sm:left-3 sm:right-3 z-10 flex items-center justify-between gap-1.5">
+          <div className="flex items-center gap-1">
+            {discount > 0 && (
+              <span className="px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-stone text-obsidian text-[9px] sm:text-[10px] font-bold uppercase tracking-[0.08em] tabular-nums">
+                {t(lang, 'saleBadge', { n: discount })}
+              </span>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleWishlist?.(product.id);
+            }}
+            aria-label={wishlisted ? 'Remove from favorites' : 'Save to favorites'}
+            title={wishlisted ? (lang === 'ru' ? 'В избранном' : 'Sevimlilarda') : (lang === 'ru' ? 'В избранное' : 'Sevimlilarga')}
+            className={`w-8 h-8 sm:w-9 sm:h-9 rounded-full backdrop-blur border flex items-center justify-center transition-all shrink-0 ${
+              wishlisted
+                ? 'bg-stone text-obsidian border-stone scale-105'
+                : 'bg-obsidian/75 text-offwhite/85 border-slateBorder hover:border-stone/60 hover:text-stone'
             }`}
           >
-            {inStock
-              ? `${product.stock} ${lang === 'ru' ? 'шт' : 'dona'}`
-              : t(lang, 'outOfStock')}
-          </span>
+            <Bookmark
+              className="w-3.5 h-3.5 sm:w-4 sm:h-4"
+              fill={wishlisted ? 'currentColor' : 'none'}
+            />
+          </button>
+        </div>
+
+        {/* Terrapro-style Smooth Slide-Up Panel (Desktop md+ hover only) */}
+        <div className="hidden md:flex flex-col gap-2.5 absolute inset-x-0 bottom-0 z-20 p-3.5 bg-obsidian/92 backdrop-blur-md border-t border-slateBorder/90 translate-y-full opacity-0 group-hover:translate-y-0 group-hover:opacity-100 transition-all duration-300 ease-out">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[10px] uppercase tracking-[0.16em] text-mist/60">
+              {t(lang, 'selectSize')}
+            </span>
+            <span className="text-[10px] text-stone tabular-nums">
+              {inStock ? `${product.stock} ${lang === 'ru' ? 'шт.' : 'dona'}` : t(lang, 'outOfStock')}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {sizes.slice(0, 5).map((sz) => {
+              const active = size === sz;
+              return (
+                <button
+                  key={sz}
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setSize(sz);
+                  }}
+                  className={`flex-1 min-w-[34px] h-8 px-2 rounded-lg text-[11px] font-semibold border transition-all ${
+                    active
+                      ? 'bg-offwhite text-obsidian border-offwhite'
+                      : 'bg-charcoal text-mist/85 border-slateBorder hover:border-stone/60 hover:text-offwhite'
+                  }`}
+                >
+                  {sz}
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            disabled={!inStock}
+            onClick={handleAdd}
+            className="w-full min-h-[42px] px-3 rounded-xl bg-stone text-obsidian text-[11px] font-bold uppercase tracking-[0.12em] flex items-center justify-center gap-1.5 hover:bg-offwhite active:scale-[0.99] transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            {added ? (
+              <>
+                <Check className="w-4 h-4 shrink-0" />
+                <span>{t(lang, 'addedToBag')}</span>
+              </>
+            ) : (
+              <>
+                <ShoppingBag className="w-4 h-4 shrink-0" />
+                <span>{inStock ? t(lang, 'addToBag') : t(lang, 'outOfStock')}</span>
+              </>
+            )}
+          </button>
         </div>
       </div>
 
-      {/* Details — Compact Uzum-style on mobile, spacious editorial on desktop */}
-      <div className="p-2.5 sm:p-4 flex-1 flex flex-col gap-2 sm:gap-3">
+      {/* Product Info (Clean default view on desktop; compact + interactive on mobile) */}
+      <div className="p-2.5 sm:p-4 flex-1 flex flex-col gap-2">
         <div>
-          <p className="text-[9px] sm:text-[10px] uppercase tracking-[0.16em] text-stone/85 mb-0.5 truncate">
-            {categoryLabel(product.category, lang)}
-          </p>
+          <div className="flex items-center justify-between gap-2 mb-0.5">
+            <p className="text-[9px] sm:text-[10px] uppercase tracking-[0.16em] text-stone/85 truncate">
+              {categoryLabel(product.category, lang)}
+            </p>
+            <span className="hidden md:inline text-[10px] text-mist/45 tabular-nums shrink-0">
+              {inStock ? `${product.stock} ${lang === 'ru' ? 'шт.' : 'dona'}` : t(lang, 'outOfStock')}
+            </span>
+          </div>
           <h3 className="font-serif text-[15px] sm:text-xl text-offwhite leading-snug line-clamp-2 min-h-[2.2em] sm:min-h-0">
             {product.title}
           </h3>
@@ -80,68 +156,68 @@ export function ProductCard({ product, lang = 'uz', onAddToBag }) {
             )}
         </div>
 
-        {/* Swatches + Size Pills (wrap cleanly, zero overflow/clipping) */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-0.5">
-          {Array.isArray(product.colors) && product.colors.length > 0 && (
-            <div className="flex items-center gap-1.5">
-              {product.colors.slice(0, 4).map((c) => (
-                <button
-                  key={c.name}
-                  type="button"
-                  title={c.name}
-                  onClick={() => setColor(c.name)}
-                  className={`w-5 h-5 rounded-full border transition-all flex items-center justify-center shrink-0 ${
-                    color === c.name ? 'border-stone scale-110' : 'border-slateBorder'
-                  }`}
-                >
-                  <span
-                    className="w-3.5 h-3.5 rounded-full"
-                    style={{ backgroundColor: c.hex }}
-                  />
-                </button>
-              ))}
-            </div>
-          )}
+        {/* Color swatches (clean on both desktop & mobile) */}
+        {Array.isArray(product.colors) && product.colors.length > 0 && (
+          <div className="flex items-center gap-1.5 pt-0.5">
+            {product.colors.slice(0, 4).map((c) => (
+              <button
+                key={c.name}
+                type="button"
+                title={c.name}
+                onClick={() => setColor(c.name)}
+                className={`w-5 h-5 rounded-full border transition-all flex items-center justify-center shrink-0 ${
+                  color === c.name ? 'border-stone scale-110' : 'border-slateBorder'
+                }`}
+              >
+                <span
+                  className="w-3.5 h-3.5 rounded-full"
+                  style={{ backgroundColor: c.hex }}
+                />
+              </button>
+            ))}
+          </div>
+        )}
 
+        {/* Mobile-ONLY always-visible size pills & full-height add button */}
+        <div className="md:hidden flex flex-col gap-2 pt-1 mt-auto">
           <div className="flex items-center gap-1 flex-wrap">
-            {(product.sizes || ['M', 'L', 'XL']).slice(0, 5).map((sz) => (
+            {sizes.slice(0, 5).map((sz) => (
               <button
                 key={sz}
                 type="button"
                 onClick={() => setSize(sz)}
-                className={`min-w-[26px] h-6 px-1.5 rounded-md text-[10px] font-medium border transition-colors ${
+                className={`min-w-[28px] h-7 px-1.5 rounded-md text-[10px] font-semibold border transition-colors ${
                   size === sz
                     ? 'bg-offwhite text-obsidian border-offwhite'
-                    : 'bg-obsidian/70 text-mist/70 border-slateBorder hover:border-mist/40'
+                    : 'bg-obsidian/70 text-mist/75 border-slateBorder'
                 }`}
               >
                 {sz}
               </button>
             ))}
           </div>
-        </div>
 
-        {/* Solid full-height add-to-cart button (never squished) */}
-        <button
-          type="button"
-          disabled={!inStock}
-          onClick={handleAdd}
-          className="mt-auto min-h-[44px] px-2.5 w-full rounded-xl bg-stone text-obsidian text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.1em] sm:tracking-[0.14em] flex items-center justify-center gap-1.5 hover:bg-offwhite active:scale-[0.99] transition-all disabled:opacity-40 disabled:cursor-not-allowed"
-        >
-          {added ? (
-            <>
-              <Check className="w-4 h-4 shrink-0" />
-              <span className="truncate">{t(lang, 'addedToBag')}</span>
-            </>
-          ) : (
-            <>
-              <ShoppingBag className="w-4 h-4 shrink-0" />
-              <span className="truncate">
-                {inStock ? t(lang, 'addToBag') : t(lang, 'outOfStock')}
-              </span>
-            </>
-          )}
-        </button>
+          <button
+            type="button"
+            disabled={!inStock}
+            onClick={handleAdd}
+            className="min-h-[44px] px-2.5 w-full rounded-xl bg-stone text-obsidian text-[10px] font-bold uppercase tracking-[0.08em] flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            {added ? (
+              <>
+                <Check className="w-4 h-4 shrink-0" />
+                <span className="truncate">{t(lang, 'addedToBag')}</span>
+              </>
+            ) : (
+              <>
+                <ShoppingBag className="w-4 h-4 shrink-0" />
+                <span className="truncate">
+                  {inStock ? t(lang, 'addToBag') : t(lang, 'outOfStock')}
+                </span>
+              </>
+            )}
+          </button>
+        </div>
       </div>
     </article>
   );
