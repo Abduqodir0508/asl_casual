@@ -83,13 +83,21 @@ export function ProductCard({
           </button>
         </div>
 
-        {/* Frosted Glass Floating Hover Panel (Desktop md+ hover only) */}
-        <div className="hidden md:flex flex-col gap-2 absolute inset-x-2.5 bottom-2.5 z-20 p-2.5 rounded-xl bg-neutral-950/50 backdrop-blur-md border border-white/15 shadow-[0_12px_32px_rgba(0,0,0,0.45)] translate-y-3 opacity-0 pointer-events-none group-hover:translate-y-0 group-hover:opacity-100 group-hover:pointer-events-auto transition-all duration-300 ease-out">
+        {/* Terrapro-style Light Gradient Hover Panel (Desktop md+ hover only) */}
+        <div
+          className="hidden md:flex flex-col gap-2 absolute inset-x-0 bottom-0 z-20 px-3 pt-10 pb-3 translate-y-2 opacity-0 pointer-events-none group-hover:translate-y-0 group-hover:opacity-100 group-hover:pointer-events-auto transition-all duration-300 ease-out"
+          style={{
+            background:
+              'linear-gradient(to top, rgba(0, 0, 0, 0.58) 0%, rgba(0, 0, 0, 0.22) 55%, transparent 100%)',
+            backdropFilter: 'blur(2px)',
+            WebkitBackdropFilter: 'blur(2px)',
+          }}
+        >
           <div className="flex items-center justify-between gap-2 px-0.5">
-            <span className="text-[10px] font-medium uppercase tracking-[0.16em] text-white/80 drop-shadow">
+            <span className="text-[10px] font-medium uppercase tracking-[0.16em] text-white/90 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
               {t(lang, 'selectSize')}
             </span>
-            <span className="text-[10px] font-medium text-stone tabular-nums drop-shadow">
+            <span className="text-[10px] font-medium text-stone tabular-nums drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
               {inStock ? `${product.stock} ${lang === 'ru' ? 'шт.' : 'dona'}` : t(lang, 'outOfStock')}
             </span>
           </div>
@@ -105,10 +113,10 @@ export function ProductCard({
                     e.stopPropagation();
                     setSize(sz);
                   }}
-                  className={`flex-1 min-w-[32px] h-7 px-1.5 rounded-lg text-[11px] font-semibold border transition-all backdrop-blur-sm ${
+                  className={`flex-1 min-w-[32px] h-7 px-1.5 rounded-lg text-[11px] font-semibold border transition-all ${
                     active
                       ? 'bg-offwhite text-obsidian border-offwhite shadow-sm'
-                      : 'bg-black/45 text-white/90 border-white/20 hover:bg-black/65 hover:border-stone/70'
+                      : 'bg-black/35 text-white border-white/30 hover:bg-black/55 hover:border-stone/80'
                   }`}
                 >
                   {sz}
