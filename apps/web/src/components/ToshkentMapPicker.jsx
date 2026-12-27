@@ -151,7 +151,7 @@ export function ToshkentMapPicker({
         });
 
         L.tileLayer(
-          'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+          'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
           { maxZoom: 19 }
         ).addTo(map);
 
@@ -294,8 +294,8 @@ export function ToshkentMapPicker({
         ))}
       </div>
 
-      {/* Always-Ready Dark Toshkent Map */}
-      <div className="relative rounded-xl overflow-hidden border border-slateBorder bg-[#0D0F12]">
+      {/* Always-Ready Dark Toshkent Map (Free OpenStreetMap tiles, no API key required) */}
+      <div className="asl-dark-map relative rounded-xl overflow-hidden border border-slateBorder bg-[#0D0F12]">
         <div ref={mapContainerRef} className="w-full h-44 sm:h-48 z-0" />
         {!mapReady && !geoMessage && (
           <div className="absolute inset-0 bg-charcoal/80 flex items-center justify-center text-xs text-mist/60 gap-2 pointer-events-none">

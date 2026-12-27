@@ -84,3 +84,30 @@ body {
     animation: none;
   }
 }
+
+/* Dark luxury theme for free OpenStreetMap Leaflet tiles (no API key needed) */
+.asl-dark-map .leaflet-container {
+  background: #0D0F12;
+  font-family: inherit;
+}
+.asl-dark-map .leaflet-tile-pane {
+  filter: invert(100%) hue-rotate(180deg) brightness(90%) contrast(92%) saturate(70%);
+}
+.asl-dark-map .leaflet-control-zoom {
+  border: 1px solid #262930 !important;
+  border-radius: 10px !important;
+  overflow: hidden;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.55) !important;
+}
+.asl-dark-map .leaflet-control-zoom a {
+  background: #16181D !important;
+  color: #F4F5F6 !important;
+  border-bottom: 1px solid #262930 !important;
+}
+.asl-dark-map .leaflet-control-zoom a:hover {
+  background: #1E2128 !important;
+  color: #C8B9A6 !important;
+}
+.asl-dark-map .leaflet-control-zoom a:last-child {
+  border-bottom: none !important;
+}
