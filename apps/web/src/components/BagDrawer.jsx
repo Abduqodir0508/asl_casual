@@ -126,16 +126,24 @@ export function BagDrawer({
   const buildTelegramMessage = () => {
     const lines = [
       `Assalomu alaykum! ASL CASUAL buyurtma:`,
+      user?.name ? `Mijoz: ${user.name}` : null,
+      user?.phone ? `Telefon: ${user.phone}` : null,
+      ``,
       ...items.map(
         (i) =>
-          `- ${i.product.title} (${i.size}, ${i.color}) x${i.qty} = ${formatUZS(
+          `- ${i.product.title} (${i.size} / ${i.color}) x${i.qty} = ${formatUZS(
             i.product.price_uzs * i.qty,
             lang
           )}`
       ),
+      ``,
       address ? `Manzil: ${address}` : null,
+      coordinates?.lat && coordinates?.lng
+        ? `Xarita: https://maps.google.com/?q=${coordinates.lat},${coordinates.lng}`
+        : null,
+      notes ? `Izoh: ${notes}` : null,
       `Jami: ${formatUZS(subtotal, lang)}`,
-    ].filter(Boolean);
+    ].filter((l) => l !== null);
     return `https://t.me/aslcasual_bot?text=${encodeURIComponent(lines.join('\n'))}`;
   };
 
@@ -159,17 +167,29 @@ export function BagDrawer({
               {lang === 'ru' ? `${totalQty} товар(а)` : `${totalQty} ta mahsulot`}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              setCreatedOrder(null);
-              onClose();
-            }}
-            className="w-10 h-10 rounded-full border border-slateBorder flex items-center justify-center text-mist hover:text-offwhite hover:border-stone/50 transition-colors shrink-0"
-            aria-label="Yopish"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            {items.length > 0 && !createdOrder && (
+              <button
+                type="button"
+                onClick={() => onClearBag?.()}
+                className="h-9 px-3 rounded-full border border-slateBorder text-[10px] uppercase tracking-[0.12em] text-mist/65 hover:text-red-300 hover:border-red-900/50 transition-colors"
+              >
+                {lang === 'ru' ? 'Очистить' : 'Tozalash'}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setCreatedOrder(null);
+                setTelegramStatus(null);
+                onClose();
+              }}
+              className="w-10 h-10 rounded-full border border-slateBorder flex items-center justify-center text-mist hover:text-offwhite hover:border-stone/50 transition-colors shrink-0"
+              aria-label="Yopish"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         {/* Body */}

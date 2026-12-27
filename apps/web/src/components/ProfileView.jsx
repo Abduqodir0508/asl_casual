@@ -276,12 +276,21 @@ export function ProfileView() {
 
                         {/* Ordered Items & Address */}
                         <div className="space-y-2 text-xs text-mist/75">
-                          <div className="space-y-1">
+                          <div className="space-y-2">
                             {(o.items_json || []).map((i, idx) => (
-                              <div key={idx} className="flex justify-between gap-2">
-                                <span className="truncate">
-                                  {i.title} ({i.size} / {i.color}) × {i.qty}
-                                </span>
+                              <div key={idx} className="flex items-center justify-between gap-2.5">
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  {i.image && (
+                                    <img
+                                      src={i.image}
+                                      alt={i.title}
+                                      className="w-9 h-11 rounded-md object-contain bg-black border border-slateBorder/70 shrink-0"
+                                    />
+                                  )}
+                                  <span className="truncate">
+                                    {i.title} ({i.size} / {i.color}) × {i.qty}
+                                  </span>
+                                </div>
                                 <span className="tabular-nums text-offwhite shrink-0">
                                   {formatUZS(i.line_total_uzs)}
                                 </span>

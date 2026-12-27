@@ -578,26 +578,41 @@ export function normalizePhone(phone) {
 
 export async function findUserByPhone(phone) {
   const normalized = normalizePhone(phone);
-  if (!normalized) return null;
+  const tail9 = phoneTail9(phone);
+  if (!normalized && !tail9) return null;
   const mode = getDbMode();
 
   if (mode === 'mongodb') {
     const db = await getMongoDb();
-    return cleanDoc(await db.collection('users').findOne({ phone: normalized }));
+    const col = db.collection('users');
+    const exact = await col.findOne({ phone: normalized });
+    if (exact) return cleanDoc(exact);
+    if (tail9 && tail9.length === 9) {
+      const regexDoc = await col.findOne({ phone: { $regex: `${tail9}$` } });
+      if (regexDoc) return cleanDoc(regexDoc);
+    }
+    return null;
   }
 
   if (mode === 'supabase') {
-    const { data, error } = await getSupabaseAdmin()
-      .from('users')
-      .select('*')
-      .eq('phone', normalized)
-      .maybeSingle();
-    if (error) return null;
-    return data;
+    const sb = getSupabaseAdmin();
+    const { data } = await sb.from('users').select('*').eq('phone', normalized).maybeSingle();
+    if (data) return data;
+    if (tail9 && tail9.length === 9) {
+      const { data: list } = await sb.from('users').select('*');
+      return (list || []).find((u) => phoneTail9(u.phone) === tail9) || null;
+    }
+    return null;
   }
 
   const db = await ensureLocalDb();
-  return db.users.find((u) => u.phone === normalized) || null;
+  return (
+    db.users.find((u) => u.phone === normalized) ||
+    (tail9 && tail9.length === 9
+      ? db.users.find((u) => phoneTail9(u.phone) === tail9)
+      : null) ||
+    null
+  );
 }
 
 export async function createUser({ name, phone, password }) {
@@ -605,10 +620,15 @@ export async function createUser({ name, phone, password }) {
   const existing = await findUserByPhone(normalized);
   if (existing) throw new Error('This phone number is already registered');
 
+  // Always store canonical +998XXXXXXXXX format for 9-digit local numbers
+  const digits = normalized.replace(/\D/g, '');
+  const canonicalPhone =
+    digits.length === 9 ? `+998${digits}` : digits.length === 12 && digits.startsWith('998') ? `+${digits}` : normalized;
+
   const user = {
     id: `usr-${crypto.randomUUID().slice(0, 8)}`,
     name: String(name || '').trim(),
-    phone: normalized,
+    phone: canonicalPhone,
     password_hash: hashPassword(password),
     role: 'user',
     created_at: new Date().toISOString(),
