@@ -658,6 +658,70 @@ export async function createUser({ name, phone, password }) {
   return safe;
 }
 
+export async function upsertGoogleUser({ email, name, google_id, avatar }) {
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  if (!cleanEmail) throw new Error('Google email missing');
+  const cleanName = String(name || cleanEmail.split('@')[0]).trim();
+  const mode = getDbMode();
+
+  const buildUser = () => ({
+    id: `usr-${crypto.randomUUID().slice(0, 8)}`,
+    name: cleanName,
+    email: cleanEmail,
+    phone: '',
+    google_id: String(google_id || ''),
+    avatar: avatar || null,
+    provider: 'google',
+    role: 'user',
+    created_at: new Date().toISOString(),
+  });
+
+  if (mode === 'mongodb') {
+    const db = await getMongoDb();
+    const col = db.collection('users');
+    const existing = await col.findOne({ $or: [{ email: cleanEmail }, { google_id: String(google_id || '') }] });
+    if (existing) {
+      await col.updateOne(
+        { id: existing.id },
+        { $set: { name: cleanName, email: cleanEmail, avatar: avatar || existing.avatar || null, provider: 'google' } }
+      );
+      return sanitizeUser({ ...existing, name: cleanName, email: cleanEmail, avatar: avatar || existing.avatar || null });
+    }
+    const user = buildUser();
+    await col.insertOne({ ...user });
+    const safe = sanitizeUser(user);
+    broadcastEvent('user.created', safe);
+    return safe;
+  }
+
+  if (mode === 'supabase') {
+    const sb = getSupabaseAdmin();
+    const { data: existing } = await sb.from('users').select('*').eq('email', cleanEmail).maybeSingle();
+    if (existing) return sanitizeUser(existing);
+    const user = buildUser();
+    const { data, error } = await sb.from('users').insert(user).select().single();
+    if (error) throw error;
+    const safe = sanitizeUser(data);
+    broadcastEvent('user.created', safe);
+    return safe;
+  }
+
+  const db = await ensureLocalDb();
+  const existing = db.users.find((u) => u.email === cleanEmail || (google_id && u.google_id === String(google_id)));
+  if (existing) {
+    existing.name = cleanName;
+    if (avatar) existing.avatar = avatar;
+    await writeLocalDb(db);
+    return sanitizeUser(existing);
+  }
+  const user = buildUser();
+  db.users.unshift(user);
+  await writeLocalDb(db);
+  const safe = sanitizeUser(user);
+  broadcastEvent('user.created', safe);
+  return safe;
+}
+
 export async function listUsers() {
   const mode = getDbMode();
 
