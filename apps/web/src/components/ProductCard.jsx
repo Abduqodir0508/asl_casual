@@ -10,6 +10,7 @@ export function ProductCard({
   onAddToBag,
   wishlisted = false,
   onToggleWishlist,
+  highlighted = false,
 }) {
   const sizes = Array.isArray(product.sizes) && product.sizes.length > 0
     ? product.sizes
@@ -33,7 +34,14 @@ export function ProductCard({
   };
 
   return (
-    <article className="group bg-charcoal border border-slateBorder rounded-2xl overflow-hidden flex flex-col hover:border-stone/45 transition-all duration-300">
+    <article
+      id={`product-${product.id}`}
+      className={`group bg-charcoal border rounded-2xl overflow-hidden flex flex-col transition-all duration-500 ${
+        highlighted
+          ? 'border-stone ring-2 ring-stone/60 shadow-monolith scale-[1.01]'
+          : 'border-slateBorder hover:border-stone/45'
+      }`}
+    >
       {/* Studio Image Slot + Bookmark + Terrapro Hover Slide-Up Panel (Desktop) */}
       <div className="relative aspect-[3/4] apparel-cutout-frame overflow-hidden p-1.5 sm:p-2 pt-8 sm:pt-9 pb-2 sm:pb-3">
         <img

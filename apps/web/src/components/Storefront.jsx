@@ -32,6 +32,7 @@ export function Storefront({ initialProducts = [], initialCategories = [] }) {
   const [mobileTab, setMobileTab] = useState('home');
   const [bagOpen, setBagOpen] = useState(false);
   const [bag, setBag] = useState([]);
+  const [highlightedId, setHighlightedId] = useState(null);
 
   useEffect(() => {
     try {
@@ -163,6 +164,23 @@ export function Storefront({ initialProducts = [], initialCategories = [] }) {
     setBag((prev) => prev.filter((i) => i.key !== key));
   };
 
+  const handleSelectShowcaseProduct = useCallback((product) => {
+    setCategory('all');
+    setSearch('');
+    setHighlightedId(product?.id || null);
+
+    setTimeout(() => {
+      const targetEl =
+        (product?.id && document.getElementById(`product-${product.id}`)) ||
+        document.getElementById('collection');
+      targetEl?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 60);
+
+    setTimeout(() => {
+      setHighlightedId((prev) => (prev === product?.id ? null : prev));
+    }, 2400);
+  }, []);
+
   return (
     <div className="min-h-screen flex flex-col pb-20 md:pb-0">
       {/* Sticky Minimal Luxury Header (NO public Admin link) */}
@@ -290,15 +308,12 @@ export function Storefront({ initialProducts = [], initialCategories = [] }) {
           </p>
         </section>
 
-        {/* Signature Horizontal 3D-Perspective Outerwear Carousel */}
+        {/* Signature Horizontal 3D-Perspective Outerwear Carousel (Pure Showcase) */}
         <OuterwearCarousel
           products={featuredProducts}
           lang={lang}
           loading={loading}
-          onAddToBag={handleAddToBag}
-          onQuickOrder={handleQuickOrder}
-          isWishlisted={isWishlisted}
-          onToggleWishlist={toggleWishlist}
+          onSelectProduct={handleSelectShowcaseProduct}
         />
 
         {/* Full Collection Grid */}
@@ -391,6 +406,7 @@ export function Storefront({ initialProducts = [], initialCategories = [] }) {
                   onAddToBag={handleAddToBag}
                   wishlisted={isWishlisted(product.id)}
                   onToggleWishlist={toggleWishlist}
+                  highlighted={highlightedId === product.id}
                 />
               ))}
             </div>
