@@ -129,7 +129,18 @@ async function getMongoDb() {
       }
 
       const usersCol = db.collection('users');
-      await usersCol.createIndex({ phone: 1 }, { unique: true });
+      // Ensure phone unique index is SPARSE so multiple Google users without phone never hit E11000
+      try {
+        const idxs = await usersCol.indexes();
+        const phoneIdx = idxs.find((i) => i.name === 'phone_1');
+        if (phoneIdx && !phoneIdx.sparse) {
+          await usersCol.dropIndex('phone_1').catch(() => {});
+        }
+      } catch {
+        // Collection may not exist yet
+      }
+      await usersCol.createIndex({ phone: 1 }, { unique: true, sparse: true });
+      await usersCol.createIndex({ email: 1 }, { unique: true, sparse: true });
     } catch {
       globalThis[MONGO_SEED_KEY] = false;
     }
@@ -668,7 +679,6 @@ export async function upsertGoogleUser({ email, name, google_id, avatar }) {
     id: `usr-${crypto.randomUUID().slice(0, 8)}`,
     name: cleanName,
     email: cleanEmail,
-    phone: '',
     google_id: String(google_id || ''),
     avatar: avatar || null,
     provider: 'google',
