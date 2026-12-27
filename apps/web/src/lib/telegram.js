@@ -418,10 +418,12 @@ async function handleOrders(chatId, userId, isAdmin) {
   }
 }
 
-async function handleAdminPanel(chatId, isAdmin) {
+async function handleAdminPanel(chatId, isAdmin, fromId) {
   if (!isAdmin) {
-    console.warn(`[TG:admin] Unauthorized admin attempt from chat_id=${chatId}`);
-    return sendMessage(chatId, '⛔ Ruxsat yo‘q. Bu bo‘lim faqat adminlar uchun.');
+    console.warn(`[TG:admin] Unauthorized admin attempt from user_id=${fromId} chat_id=${chatId}`);
+    return sendMessage(chatId, '⛔ Ruxsat yo‘q. Bu bo‘lim faqat admin uchun.', {
+      reply_markup: userReplyKeyboard(),
+    });
   }
 
   const [products, orders, users, categories] = await Promise.all([
@@ -431,7 +433,6 @@ async function handleAdminPanel(chatId, isAdmin) {
     listCategories(),
   ]);
   const activeOrders = orders.filter((o) => ['new', 'confirmed', 'shipped'].includes(o.status)).length;
-  const { webAppUrl } = getTelegramConfig();
 
   const text = [
     `🔐 <b>Salom admin — ${esc(BRAND.name)}</b>`,
@@ -446,7 +447,7 @@ async function handleAdminPanel(chatId, isAdmin) {
   await sendMessage(chatId, text, {
     reply_markup: {
       inline_keyboard: [
-        [adminPanelButton(chatId, '🔐 Saytdagi Admin Panelni ochish')],
+        [adminPanelButton(fromId, '🔐 Saytdagi Admin Panelni ochish')],
         [
           { text: '📦 Buyurtmalar', callback_data: 'cmd_orders' },
           { text: '🧥 Katalog', callback_data: 'cmd_catalog' },
@@ -500,7 +501,7 @@ export async function handleTelegramUpdate(update) {
         return { handled: true, denied: true };
       }
       await answerCallbackQuery(cq.id);
-      await handleAdminPanel(chatId, true);
+      await handleAdminPanel(chatId, true, fromId);
       return { handled: true, type: 'callback:admin' };
     }
 
@@ -593,9 +594,8 @@ export async function handleTelegramUpdate(update) {
     return { handled: true, cmd: 'menu:orders' };
   }
   if (text === '🔐 Admin Panel') {
-    if (!admin) return { handled: true, denied: true };
-    await handleAdminPanel(chatId, true);
-    return { handled: true, cmd: 'menu:admin' };
+    await handleAdminPanel(chatId, admin, fromId);
+    return { handled: true, cmd: 'menu:admin', denied: !admin };
   }
   if (cmd === '/help') {
     await handleHelp(chatId, admin);
@@ -610,7 +610,7 @@ export async function handleTelegramUpdate(update) {
     return { handled: true, cmd: '/orders' };
   }
   if (cmd === '/admin') {
-    await handleAdminPanel(chatId, admin);
+    await handleAdminPanel(chatId, admin, fromId);
     return { handled: true, cmd: '/admin' };
   }
 
