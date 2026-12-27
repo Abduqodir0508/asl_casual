@@ -5,8 +5,17 @@ import { api } from './api.js';
 
 const TOKEN = String(process.env.TELEGRAM_BOT_TOKEN || process.env.BOT_TOKEN || '').trim();
 const WEB_APP_URL = String(process.env.WEB_APP_URL || 'http://localhost:3000').trim();
+const BOT_MODE = String(process.env.BOT_MODE || 'polling').trim().toLowerCase();
 
-// Load configurable admin IDs strictly from environment variables (zero hardcoding)
+// Prevent polling conflicts inside Vercel/serverless or webhook mode
+if (process.env.VERCEL || BOT_MODE === 'webhook') {
+  console.log(
+    '[ASL Bot] Skipping long-polling bot.launch() because BOT_MODE=webhook or running on Vercel. Use /api/telegram/webhook instead.'
+  );
+  process.exit(0);
+}
+
+// Fail-fast startup diagnostics listing exact missing keys
 const ADMIN_IDS = new Set(
   [
     process.env.ADMIN_TG_IDS,
@@ -17,13 +26,28 @@ const ADMIN_IDS = new Set(
     .filter(Boolean)
     .flatMap((val) => String(val).split(','))
     .map((s) => s.trim())
-    .filter(Boolean)
+    .filter((s) => /^-?\d+$/.test(s))
+    .map((s) => {
+      try {
+        return BigInt(s).toString();
+      } catch {
+        return s;
+      }
+    })
 );
 
+const missingEnv = [];
+if (!TOKEN) missingEnv.push('TELEGRAM_BOT_TOKEN');
+if (ADMIN_IDS.size === 0) missingEnv.push('ADMIN_TG_IDS');
+if (!String(process.env.ADMIN_API_KEY || '').trim()) missingEnv.push('ADMIN_API_KEY');
+
 if (!TOKEN) {
-  console.error('[ASL Bot] Missing TELEGRAM_BOT_TOKEN (or BOT_TOKEN) in environment.');
-  console.error('[ASL Bot] Copy .env.example to apps/bot/.env and configure your bot token.');
+  console.error(`[ASL Bot] Startup aborted. Missing env keys: ${missingEnv.join(', ')}`);
+  console.error('[ASL Bot] Copy .env.example to apps/bot/.env and fill in the required keys.');
   process.exit(1);
+}
+if (missingEnv.length > 0) {
+  console.warn(`[ASL Bot] Warning — missing optional/admin env keys: ${missingEnv.join(', ')}`);
 }
 
 const bot = new Telegraf(TOKEN);

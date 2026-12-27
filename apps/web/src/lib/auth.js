@@ -15,16 +15,33 @@ export function getAdminKey() {
  */
 export function getAdminTgIds() {
   return new Set(
-    String(process.env.ADMIN_TG_IDS || '')
-      .split(',')
-      .map((s) => s.trim())
+    [
+      process.env.ADMIN_TG_IDS,
+      process.env.ADMIN_USER_ID,
+      process.env.ADMIN_CHAT_IDS,
+      process.env.ADMIN_CHAT_ID,
+    ]
       .filter(Boolean)
+      .flatMap((v) => String(v).split(','))
+      .map((s) => s.trim())
+      .filter((s) => /^-?\d+$/.test(s))
+      .map((s) => {
+        try {
+          return BigInt(s).toString();
+        } catch {
+          return s;
+        }
+      })
   );
 }
 
 export function isAdminTgId(tgUserId) {
-  if (!tgUserId) return false;
-  return getAdminTgIds().has(String(tgUserId).trim());
+  if (!tgUserId || !/^-?\d+$/.test(String(tgUserId).trim())) return false;
+  try {
+    return getAdminTgIds().has(BigInt(String(tgUserId).trim()).toString());
+  } catch {
+    return false;
+  }
 }
 
 function safeEqual(a, b) {
