@@ -9,6 +9,7 @@ import {
   listCategories,
 } from './db.js';
 import { formatUZS, BRAND, ORDER_STATUSES } from '@asl/shared';
+import { signAdminMagicToken } from './auth.js';
 
 const PROCESSED_UPDATES_KEY = '__asl_tg_processed_updates__';
 
@@ -174,7 +175,16 @@ function storeInlineButton(label = '🛍 Do‘konni ochish') {
     : { text: label, url: webAppUrl };
 }
 
-function mainInlineKeyboard(isAdmin) {
+function adminPanelButton(tgUserId, label = '🔐 Admin Panel') {
+  const { webAppUrl } = getTelegramConfig();
+  const magic = signAdminMagicToken(tgUserId);
+  const url = `${webAppUrl}/console-ac9?tg_auth=${encodeURIComponent(magic)}`;
+  return webAppUrl.startsWith('https://')
+    ? { text: label, web_app: { url } }
+    : { text: label, url };
+}
+
+function mainInlineKeyboard(isAdmin, tgUserId = null) {
   const rows = [
     [storeInlineButton('🛍 Do‘konni ochish')],
     [
@@ -186,8 +196,8 @@ function mainInlineKeyboard(isAdmin) {
       { text: '📸 Instagram', url: BRAND.instagramUrl },
     ],
   ];
-  if (isAdmin) {
-    rows.push([{ text: '🔐 Admin Panel', callback_data: 'cmd_admin' }]);
+  if (isAdmin && tgUserId) {
+    rows.push([adminPanelButton(tgUserId, '🔐 Admin Panelga kirish')]);
   }
   return { inline_keyboard: rows };
 }
@@ -214,20 +224,27 @@ function orderStatusKeyboard(orderId, currentStatus) {
 // Command & Action Handlers (direct MongoDB/DB layer — no HTTP self-call)
 // =============================================================================
 
-async function handleStart(chatId, isAdmin) {
-  const text = [
-    `<b>${esc(BRAND.name)}</b> — Premium Menswear`,
-    `━━━━━━━━━━━━━━━━━━`,
-    `Erkaklar uchun premium kurtkalar va klassik kundalik ustki kiyimlar.`,
-    `Xitoydan import • Klassik bichim • Kundalik qulaylik`,
-    ``,
-    `📞 Admin: ${esc(BRAND.phone)}`,
-    ``,
-    `Buyurtma berish uchun «Do‘konni ochish» tugmasini bosing:`,
-  ].join('\n');
+async function handleStart(chatId, isAdmin, fromId) {
+  const text = isAdmin
+    ? [
+        `👋 <b>Salom admin!</b>`,
+        `<b>${esc(BRAND.name)}</b> boshqaruv tizimi tayyor.`,
+        `━━━━━━━━━━━━━━━━━━`,
+        `Pastdagi tugma orqali saytdagi Admin Panelga parolsiz avtomatik kiring:`,
+      ].join('\n')
+    : [
+        `<b>${esc(BRAND.name)}</b> — Premium Menswear`,
+        `━━━━━━━━━━━━━━━━━━`,
+        `Erkaklar uchun premium kurtkalar va klassik kundalik ustki kiyimlar.`,
+        `Xitoydan import • Klassik bichim • Kundalik qulaylik`,
+        ``,
+        `📞 Admin: ${esc(BRAND.phone)}`,
+        ``,
+        `Buyurtma berish uchun «Do‘konni ochish» tugmasini bosing:`,
+      ].join('\n');
 
   await sendMessage(chatId, text, {
-    reply_markup: mainInlineKeyboard(isAdmin),
+    reply_markup: mainInlineKeyboard(isAdmin, fromId),
   });
 }
 
@@ -374,11 +391,11 @@ async function handleAdminPanel(chatId, isAdmin) {
   await sendMessage(chatId, text, {
     reply_markup: {
       inline_keyboard: [
+        [adminPanelButton(chatId, '🔐 Saytdagi Admin Panelni ochish')],
         [
           { text: '📦 Buyurtmalar', callback_data: 'cmd_orders' },
           { text: '🧥 Katalog', callback_data: 'cmd_catalog' },
         ],
-        [{ text: '🌐 Saytni ochish', url: webAppUrl }],
       ],
     },
   });
@@ -509,7 +526,7 @@ export async function handleTelegramUpdate(update) {
   const cmd = text.split(/\s+/)[0].split('@')[0].toLowerCase();
 
   if (cmd === '/start') {
-    await handleStart(chatId, admin);
+    await handleStart(chatId, admin, fromId);
     return { handled: true, cmd: '/start' };
   }
   if (cmd === '/help') {

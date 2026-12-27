@@ -24,6 +24,15 @@ export function OuterwearCarousel({
   const [isHovered, setIsHovered] = useState(false);
   const [isPausedByInteraction, setIsPausedByInteraction] = useState(false);
   const [tilt, setTilt] = useState({ rx: 0, ry: 0 });
+  const [isMobile, setIsMobile] = useState(false);
+
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 639px)');
+    const sync = () => setIsMobile(mq.matches);
+    sync();
+    mq.addEventListener?.('change', sync);
+    return () => mq.removeEventListener?.('change', sync);
+  }, []);
 
   const dragStartX = useRef(0);
   const didDragRef = useRef(false);
@@ -174,10 +183,10 @@ export function OuterwearCarousel({
         setTilt({ rx: 0, ry: 0 });
       }}
     >
-      {/* 3D Perspective Stage */}
+      {/* 3D Perspective Stage — compact on mobile, editorial on desktop */}
       <div
         ref={stageRef}
-        className="perspective-stage relative w-full h-[400px] sm:h-[450px] md:h-[500px] flex items-center justify-center cursor-grab active:cursor-grabbing touch-pan-y"
+        className="perspective-stage relative w-full h-[270px] sm:h-[400px] md:h-[480px] flex items-center justify-center cursor-grab active:cursor-grabbing touch-pan-y"
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -196,15 +205,16 @@ export function OuterwearCarousel({
 
           const isCenter = offset === 0;
           const dragShift = isDragging ? dragOffset * 0.45 : 0;
-          const translateX = offset * 285 + dragShift;
-          const translateZ = isCenter ? 60 : -110 * abs;
+          const spread = isMobile ? 132 : 280;
+          const translateX = offset * spread + dragShift;
+          const translateZ = isCenter ? (isMobile ? 35 : 60) : (isMobile ? -70 : -110) * abs;
           const rotateY = isCenter
             ? tilt.ry + (isDragging ? dragOffset * 0.03 : 0)
             : offset < 0
             ? 24
             : -24;
           const rotateX = isCenter ? tilt.rx : 0;
-          const scale = isCenter ? 1 : abs === 1 ? 0.8 : 0.64;
+          const scale = isCenter ? 1 : abs === 1 ? (isMobile ? 0.78 : 0.8) : 0.62;
           const opacity = isCenter ? 1 : abs === 1 ? 0.56 : 0.2;
           const discount = calcDiscountPercent(
             product.price_uzs,
@@ -223,7 +233,7 @@ export function OuterwearCarousel({
                   onSelectProduct?.(product);
                 }
               }}
-              className="preserve-3d absolute w-[270px] sm:w-[310px] md:w-[345px] will-change-transform cursor-pointer"
+              className="preserve-3d absolute w-[172px] sm:w-[270px] md:w-[330px] will-change-transform cursor-pointer"
               style={{
                 zIndex: 30 - abs * 10,
                 opacity,
@@ -267,11 +277,11 @@ export function OuterwearCarousel({
                     }`}
                   />
                   <div className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-obsidian via-obsidian/55 to-transparent pointer-events-none" />
-                  <div className="absolute inset-x-4 bottom-4 pointer-events-none">
-                    <p className="text-[10px] uppercase tracking-[0.22em] text-stone/90">
+                  <div className="absolute inset-x-3 bottom-2.5 sm:inset-x-4 sm:bottom-4 pointer-events-none">
+                    <p className="text-[8px] sm:text-[10px] uppercase tracking-[0.2em] text-stone/90 truncate">
                       {categoryLabel(product.category, lang)}
                     </p>
-                    <h3 className="font-serif text-xl sm:text-2xl text-offwhite leading-tight line-clamp-1">
+                    <h3 className="font-serif text-sm sm:text-2xl text-offwhite leading-tight line-clamp-1">
                       {product.title}
                     </h3>
                   </div>

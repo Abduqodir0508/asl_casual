@@ -2,7 +2,7 @@
 
 import { useState, useMemo, useEffect, useCallback } from 'react';
 import Link from 'next/link';
-import { ShoppingBag, Search, Phone, Radio, User, LogOut, Bookmark } from 'lucide-react';
+import { ShoppingBag, Search, Phone, User, LogOut, Bookmark } from 'lucide-react';
 import { BRAND, resolveColorImage, t } from '@asl/shared';
 import { ACMonogram } from './ACMonogram';
 import { OuterwearCarousel } from './OuterwearCarousel';
@@ -17,7 +17,7 @@ import { useAuth } from './AuthProvider';
 const BAG_STORAGE_KEY = 'asl_casual_bag_v1';
 
 export function Storefront({ initialProducts = [], initialCategories = [] }) {
-  const { products, categories, loading, connected } = useRealtimeProducts(
+  const { products, categories, loading } = useRealtimeProducts(
     initialProducts,
     initialCategories
   );
@@ -33,6 +33,25 @@ export function Storefront({ initialProducts = [], initialCategories = [] }) {
   const [bagOpen, setBagOpen] = useState(false);
   const [bag, setBag] = useState([]);
   const [highlightedId, setHighlightedId] = useState(null);
+  const [headerHidden, setHeaderHidden] = useState(false);
+
+  // Mobile-ONLY auto-hide sticky header on scroll (desktop stays fixed via md:translate-y-0)
+  useEffect(() => {
+    let lastY = window.scrollY;
+    const onScroll = () => {
+      const y = window.scrollY;
+      if (y < 40) {
+        setHeaderHidden(false);
+      } else if (y > lastY + 8 && y > 64) {
+        setHeaderHidden(true);
+      } else if (y < lastY - 6) {
+        setHeaderHidden(false);
+      }
+      lastY = y;
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   useEffect(() => {
     try {
@@ -183,8 +202,12 @@ export function Storefront({ initialProducts = [], initialCategories = [] }) {
 
   return (
     <div className="min-h-screen flex flex-col pb-20 md:pb-0">
-      {/* Sticky Minimal Luxury Header (NO public Admin link) */}
-      <header className="sticky top-0 z-40 bg-obsidian/85 backdrop-blur-xl border-b border-slateBorder/80">
+      {/* Sticky Minimal Luxury Header — auto-hides on mobile scroll down, always visible on desktop */}
+      <header
+        className={`sticky top-0 z-40 bg-obsidian/88 backdrop-blur-xl border-b border-slateBorder/80 transition-transform duration-300 ease-out md:translate-y-0 ${
+          headerHidden ? '-translate-y-full' : 'translate-y-0'
+        }`}
+      >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
           <Link href="/" className="flex items-center gap-3 group shrink-0">
             <ACMonogram size={38} />
@@ -208,19 +231,6 @@ export function Storefront({ initialProducts = [], initialCategories = [] }) {
           </nav>
 
           <div className="flex items-center gap-2 sm:gap-2.5">
-            {/* Live Sync Indicator */}
-            <div
-              className="hidden lg:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-charcoal border border-slateBorder text-[10px] text-mist/65"
-              title={connected ? 'Realtime sync active' : 'Reconnecting'}
-            >
-              <Radio
-                className={`w-3 h-3 ${
-                  connected ? 'text-stone animate-pulse' : 'text-mist/35'
-                }`}
-              />
-              <span>{connected ? t(lang, 'syncLive') : t(lang, 'syncConnecting')}</span>
-            </div>
-
             {/* UZ / RU Language Toggle */}
             <div className="inline-flex p-0.5 rounded-full bg-charcoal border border-slateBorder">
               {['uz', 'ru'].map((code) => (
@@ -414,49 +424,63 @@ export function Storefront({ initialProducts = [], initialCategories = [] }) {
         </section>
       </main>
 
-      {/* Editorial Footer (NO public Admin link) */}
+      {/* Editorial Footer with Legal, Oferta, Requisites & Copyright */}
       <footer className="border-t border-slateBorder bg-charcoal/40">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 flex flex-col sm:flex-row items-center justify-between gap-6">
-          <div className="flex items-center gap-3">
-            <ACMonogram size={36} />
-            <div>
-              <p className="font-serif text-lg tracking-[0.12em] text-offwhite">
-                {BRAND.name}
-              </p>
-              <p className="text-[11px] text-mist/55">{t(lang, 'footerNote')}</p>
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 space-y-6">
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-6">
+            <div className="flex items-center gap-3">
+              <ACMonogram size={36} />
+              <div>
+                <p className="font-serif text-lg tracking-[0.12em] text-offwhite">
+                  {BRAND.name}
+                </p>
+                <p className="text-[11px] text-mist/55">{t(lang, 'footerNote')}</p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-5 flex-wrap justify-center">
+              <a
+                href={`tel:${BRAND.phoneRaw}`}
+                className="inline-flex items-center gap-2 text-xs text-offwhite hover:text-stone transition-colors tabular-nums"
+              >
+                <Phone className="w-3.5 h-3.5 text-stone" />
+                {BRAND.phone}
+              </a>
+              <a
+                href={BRAND.instagramUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-xs text-mist/65 hover:text-offwhite transition-colors"
+              >
+                @{BRAND.handle}
+              </a>
+              <a
+                href={BRAND.telegramUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-xs text-mist/65 hover:text-offwhite transition-colors"
+              >
+                Telegram
+              </a>
             </div>
           </div>
 
-          <div className="flex items-center gap-5 flex-wrap justify-center">
-            <a
-              href={`tel:${BRAND.phoneRaw}`}
-              className="inline-flex items-center gap-2 text-xs text-offwhite hover:text-stone transition-colors tabular-nums"
-            >
-              <Phone className="w-3.5 h-3.5 text-stone" />
-              {BRAND.phone}
-            </a>
-            <a
-              href={BRAND.instagramUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-xs text-mist/65 hover:text-offwhite transition-colors"
-            >
-              @{BRAND.handle}
-            </a>
-            <a
-              href={BRAND.telegramUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-xs text-mist/65 hover:text-offwhite transition-colors"
-            >
-              Telegram
-            </a>
-            <Link
-              href="/privacy-policy"
-              className="text-xs text-mist/55 hover:text-stone transition-colors"
-            >
-              Maxfiylik siyosati
-            </Link>
+          {/* Requisites, Legal Links & Copyright */}
+          <div className="pt-5 border-t border-slateBorder/60 flex flex-col sm:flex-row items-center justify-between gap-3 text-[11px] text-mist/45 text-center sm:text-left">
+            <p>
+              © 2026 {BRAND.name}. Barcha huquqlar himoyalangan. Toshkent, O‘zbekiston.
+            </p>
+            <div className="flex items-center gap-4 flex-wrap justify-center">
+              <Link href="/privacy-policy" className="hover:text-stone transition-colors">
+                Maxfiylik siyosati
+              </Link>
+              <Link href="/privacy-policy#oferta" className="hover:text-stone transition-colors">
+                Ommaviy oferta
+              </Link>
+              <Link href="/privacy-policy#rekvizitlar" className="hover:text-stone transition-colors">
+                Rekvizitlar
+              </Link>
+            </div>
           </div>
         </div>
       </footer>

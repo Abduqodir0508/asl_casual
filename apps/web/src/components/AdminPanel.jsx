@@ -38,8 +38,8 @@ const EMPTY_FORM = {
 
 export function AdminPanel() {
   const [adminKey, setAdminKey] = useState('');
-  const [keyInput, setKeyInput] = useState('');
   const [authed, setAuthed] = useState(false);
+  const [verifying, setVerifying] = useState(true);
   const [authError, setAuthError] = useState(null);
 
   const [tab, setTab] = useState('products');
@@ -70,14 +70,49 @@ export function AdminPanel() {
   };
 
   useEffect(() => {
-    try {
-      const saved = sessionStorage.getItem('asl_admin_key');
-      if (saved) verifyKey(saved);
-    } catch {
-      // Ignore
-    }
+    const initAuth = async () => {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const tgAuth = params.get('tg_auth');
+        if (tgAuth) {
+          const ok = await verifyTgAuth(tgAuth);
+          // Clean token from address bar once verified
+          window.history.replaceState({}, '', window.location.pathname);
+          if (ok) return;
+        }
+        const saved = sessionStorage.getItem('asl_admin_key');
+        if (saved) {
+          await verifyKey(saved);
+        }
+      } finally {
+        setVerifying(false);
+      }
+    };
+    initAuth();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const verifyTgAuth = async (tgAuth) => {
+    setAuthError(null);
+    try {
+      const res = await fetch('/api/auth/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tg_auth: tgAuth }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) throw new Error(data.error || 'Ruxsat yo‘q');
+      const token = data.token || tgAuth;
+      setAdminKey(token);
+      setAuthed(true);
+      sessionStorage.setItem('asl_admin_key', token);
+      return true;
+    } catch (err) {
+      setAuthError(err.message);
+      setAuthed(false);
+      return false;
+    }
+  };
 
   const verifyKey = async (candidate) => {
     setAuthError(null);
@@ -87,7 +122,7 @@ export function AdminPanel() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ key: candidate }),
       });
-      if (!res.ok) throw new Error('Access denied: invalid PIN / key');
+      if (!res.ok) throw new Error('Ruxsat yo‘q');
       setAdminKey(candidate);
       setAuthed(true);
       sessionStorage.setItem('asl_admin_key', candidate);
@@ -359,53 +394,30 @@ export function AdminPanel() {
   if (!authed) {
     return (
       <div className="min-h-screen bg-obsidian flex items-center justify-center p-4">
-        <div className="w-full max-w-md bg-charcoal border border-slateBorder rounded-2xl p-8 shadow-monolith">
-          <div className="flex flex-col items-center text-center mb-7">
+        <div className="w-full max-w-md bg-charcoal border border-slateBorder rounded-2xl p-8 shadow-monolith text-center space-y-5">
+          <div className="flex flex-col items-center">
             <ACMonogram size={56} className="mb-4" />
-            <h1 className="font-serif text-3xl text-offwhite">
-              {BRAND.name}
-            </h1>
-            <p className="text-xs text-mist/55 mt-1">
-              Restricted Console • PIN / Key Required
+            <h1 className="font-serif text-3xl text-offwhite">{BRAND.name}</h1>
+            <p className="text-xs text-mist/60 mt-1.5 leading-relaxed">
+              {verifying
+                ? 'Telegram admin ruxsati tekshirilmoqda...'
+                : 'Admin panelga faqat Telegram botdagi /start tugmasi orqali avtomatik kiriladi.'}
             </p>
           </div>
 
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              verifyKey(keyInput);
-            }}
-            className="space-y-4"
-          >
-            <div className="relative">
-              <Lock className="w-4 h-4 text-mist/40 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="password"
-                required
-                value={keyInput}
-                onChange={(e) => setKeyInput(e.target.value)}
-                placeholder="Enter admin key"
-                className="w-full h-12 pl-10 pr-4 rounded-xl bg-obsidian border border-slateBorder text-sm text-offwhite placeholder:text-mist/35 focus:outline-none focus:border-stone"
-              />
+          {!verifying && (
+            <div className="p-4 rounded-xl bg-obsidian border border-slateBorder flex items-center justify-center gap-2 text-xs text-stone">
+              <Lock className="w-4 h-4 shrink-0" />
+              <span>{authError || 'Faqat tasdiqlangan admin uchun'}</span>
             </div>
+          )}
 
-            {authError && (
-              <p className="text-xs text-red-300 bg-red-950/40 border border-red-900/50 rounded-lg px-3 py-2">
-                {authError}
-              </p>
-            )}
-
-            <button
-              type="submit"
-              className="w-full h-12 rounded-xl bg-stone text-obsidian text-xs font-semibold uppercase tracking-[0.18em] hover:bg-offwhite transition-colors"
+          <div className="pt-1">
+            <Link
+              href="/"
+              className="inline-flex items-center justify-center h-11 px-6 rounded-xl bg-stone text-obsidian text-xs font-semibold uppercase tracking-[0.16em] hover:bg-offwhite transition-colors"
             >
-              Verify & Enter
-            </button>
-          </form>
-
-          <div className="mt-6 text-center">
-            <Link href="/" className="text-xs text-mist/50 hover:text-offwhite">
-              ← Return to Storefront
+              Do‘konga qaytish
             </Link>
           </div>
         </div>
@@ -427,9 +439,9 @@ export function AdminPanel() {
             </Link>
             <ACMonogram size={34} />
             <div>
-              <h1 className="font-serif text-xl leading-none">ASL CASUAL Console</h1>
+              <h1 className="font-serif text-xl leading-none">Salom admin 👋</h1>
               <p className="text-[10px] uppercase tracking-[0.2em] text-stone mt-0.5">
-                Live Sync Active
+                {BRAND.name} Boshqaruv
               </p>
             </div>
           </div>

@@ -48,7 +48,9 @@ export function ProfileView() {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         if (res.status === 401) {
-          throw new Error('Sessiya muddati tugagan. Iltimos, qaytadan kiring.');
+          logout();
+          openAuthModal();
+          return;
         }
         throw new Error(data.error || 'Buyurtmalarni yuklab bo‘lmadi');
       }

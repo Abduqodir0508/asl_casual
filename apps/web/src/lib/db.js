@@ -5,6 +5,7 @@ import { MongoClient } from 'mongodb';
 import { createClient } from '@supabase/supabase-js';
 import { DEFAULT_PRODUCTS, CATEGORIES, slugify } from '@asl/shared';
 import { broadcastEvent } from './events.js';
+import { getStableSecret } from './auth.js';
 
 const DATA_DIR = path.join(process.cwd(), 'data');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
@@ -50,14 +51,7 @@ export function verifyPassword(password, storedHash) {
 }
 
 function getTokenSecret() {
-  const secret = String(process.env.AUTH_SECRET || process.env.ADMIN_API_KEY || '').trim();
-  if (!secret) {
-    if (!globalThis.__asl_ephemeral_secret__) {
-      globalThis.__asl_ephemeral_secret__ = crypto.randomBytes(32).toString('hex');
-    }
-    return globalThis.__asl_ephemeral_secret__;
-  }
-  return secret;
+  return getStableSecret();
 }
 
 export function signUserToken(user) {
@@ -773,10 +767,17 @@ export async function createOrder(orderData) {
     });
   }
 
+  // Auto-link order to existing user account by phone so profile always shows it
+  let resolvedUserId = orderData.user_id || null;
+  if (!resolvedUserId && orderData.phone) {
+    const matchedUser = await findUserByPhone(orderData.phone).catch(() => null);
+    if (matchedUser?.id) resolvedUserId = matchedUser.id;
+  }
+
   const order = {
     id: `ORD-${crypto.randomUUID().slice(0, 6).toUpperCase()}`,
     source: orderData.source,
-    user_id: orderData.user_id || null,
+    user_id: resolvedUserId,
     customer_name: orderData.customer_name,
     phone: orderData.phone,
     tg_user_id: orderData.tg_user_id,

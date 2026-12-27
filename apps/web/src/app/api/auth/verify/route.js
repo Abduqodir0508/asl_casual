@@ -1,4 +1,4 @@
-import { isAdminRequest } from '@/lib/auth';
+import { isAdminRequest, verifyAdminMagicToken } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,6 +10,24 @@ export async function POST(request) {
     body = {};
   }
 
+  const tgAuth = String(body.tg_auth || '').trim();
+  if (tgAuth) {
+    const verified = verifyAdminMagicToken(tgAuth);
+    if (verified) {
+      return Response.json({
+        ok: true,
+        mode: 'telegram',
+        greeting: 'Salom admin',
+        tg_user_id: verified.tg_user_id,
+        token: tgAuth,
+      });
+    }
+    return Response.json(
+      { ok: false, error: 'Telegram admin havolasi yaroqsiz yoki muddati tugagan' },
+      { status: 401 }
+    );
+  }
+
   const keyFromBody = String(body.key || '').trim();
   const fakeReq = new Request(request.url, {
     headers: {
@@ -19,7 +37,12 @@ export async function POST(request) {
   });
 
   if (isAdminRequest(fakeReq)) {
-    return Response.json({ ok: true });
+    return Response.json({
+      ok: true,
+      mode: 'key',
+      greeting: 'Salom admin',
+      token: request.headers.get('x-admin-key') || keyFromBody,
+    });
   }
-  return Response.json({ ok: false, error: 'Invalid admin key' }, { status: 401 });
+  return Response.json({ ok: false, error: 'Ruxsat yo‘q' }, { status: 401 });
 }

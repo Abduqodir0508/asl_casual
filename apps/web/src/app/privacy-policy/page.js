@@ -107,8 +107,29 @@ export default function PrivacyPolicyPage() {
             </p>
           </section>
 
-          <section className="space-y-2 pt-4 border-t border-slateBorder">
-            <h2 className="font-serif text-2xl text-offwhite">4. Bog‘lanish</h2>
+          <section id="oferta" className="space-y-2 pt-4 border-t border-slateBorder">
+            <h2 className="font-serif text-2xl text-offwhite">4. Ommaviy oferta</h2>
+            <p>
+              Sayt yoki Telegram Mini App orqali buyurtma berish ushbu ommaviy
+              oferta shartlarini qabul qilish hisoblanadi. Mahsulot narxlari va
+              qoldig‘i buyurtma tasdiqlangan vaqtdagi holatga ko‘ra belgilanadi.
+            </p>
+          </section>
+
+          <section id="cookies" className="space-y-2 pt-4 border-t border-slateBorder">
+            <h2 className="font-serif text-2xl text-offwhite">5. Cookie fayllari</h2>
+            <p>
+              Sayt savatingiz, sevimli mahsulotlaringiz va tanlangan tilingizni
+              (UZ/RU) saqlash uchun texnik cookie / localStorage fayllaridan
+              foydalanadi.
+            </p>
+          </section>
+
+          <section id="rekvizitlar" className="space-y-2 pt-4 border-t border-slateBorder">
+            <h2 className="font-serif text-2xl text-offwhite">6. Rekvizitlar va bog‘lanish</h2>
+            <p className="text-mist/70">
+              Brend: <strong className="text-offwhite">{BRAND.name}</strong> • Hudud: Toshkent, O‘zbekiston
+            </p>
             <p className="flex items-center gap-2 text-offwhite tabular-nums">
               <Phone className="w-4 h-4 text-stone" />
               <a href={`tel:${BRAND.phoneRaw}`} className="hover:text-stone transition-colors">
@@ -123,6 +144,9 @@ export default function PrivacyPolicyPage() {
               >
                 @aslcasual_bot
               </a>
+            </p>
+            <p className="text-xs text-mist/45 pt-2">
+              © 2026 {BRAND.name}. Barcha huquqlar himoyalangan.
             </p>
           </section>
         </article>

@@ -2,6 +2,7 @@ import Script from 'next/script';
 import './globals.css';
 import { TelegramProvider } from '@/components/TelegramProvider';
 import { AuthProvider } from '@/components/AuthProvider';
+import { CookieBanner } from '@/components/CookieBanner';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 
 export const metadata = {
@@ -43,7 +44,10 @@ export default function RootLayout({ children }) {
         />
         <ErrorBoundary>
           <TelegramProvider>
-            <AuthProvider>{children}</AuthProvider>
+            <AuthProvider>
+              {children}
+              <CookieBanner />
+            </AuthProvider>
           </TelegramProvider>
         </ErrorBoundary>
       </body>

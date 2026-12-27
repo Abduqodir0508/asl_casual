@@ -43,6 +43,7 @@ export function BagDrawer({
   const [error, setError] = useState(null);
   const [createdOrder, setCreatedOrder] = useState(null);
   const [telegramStatus, setTelegramStatus] = useState(null);
+  const [consent, setConsent] = useState(true);
 
   useEffect(() => {
     if (tgUser && !guestName) {
@@ -72,6 +73,16 @@ export function BagDrawer({
     if (!trimmedAddress || trimmedAddress.length < 5) {
       const msg = t(lang, 'addressRequiredError');
       setAddressError(msg);
+      haptic('error');
+      return;
+    }
+
+    if (!consent) {
+      setError(
+        lang === 'ru'
+          ? 'Подтвердите согласие с политикой конфиденциальности и офертой.'
+          : 'Maxfiylik siyosati va oferta shartlariga rozilik bildiring.'
+      );
       haptic('error');
       return;
     }
@@ -418,10 +429,30 @@ export function BagDrawer({
 
             {items.length > 0 && (
               <>
+                <label className="flex items-start gap-2 text-[10px] text-mist/70 cursor-pointer leading-snug">
+                  <input
+                    type="checkbox"
+                    checked={consent}
+                    onChange={(e) => setConsent(e.target.checked)}
+                    className="mt-0.5 rounded border-slateBorder accent-stone shrink-0"
+                  />
+                  <span>
+                    Men{' '}
+                    <Link href="/privacy-policy" onClick={onClose} className="text-stone underline">
+                      Maxfiylik siyosati
+                    </Link>{' '}
+                    va{' '}
+                    <Link href="/privacy-policy#oferta" onClick={onClose} className="text-stone underline">
+                      Ommaviy oferta
+                    </Link>{' '}
+                    shartlariga roziman.
+                  </span>
+                </label>
+
                 <button
                   type="submit"
                   form="asl-checkout-form"
-                  disabled={submitting}
+                  disabled={submitting || !consent}
                   className="w-full min-h-[48px] rounded-xl bg-stone text-obsidian text-xs font-bold uppercase tracking-[0.16em] hover:bg-offwhite transition-colors disabled:opacity-50"
                 >
                   {submitting ? '...' : t(lang, 'placeOrder')}
