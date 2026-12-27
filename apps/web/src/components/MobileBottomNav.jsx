@@ -30,7 +30,7 @@ export function MobileBottomNav({
   return (
     <nav
       aria-label="Mobile Navigation"
-      className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-obsidian/95 backdrop-blur-xl border-t border-slateBorder px-2 pb-[env(safe-area-inset-bottom)]"
+      className="md:hidden fixed bottom-0 inset-x-0 z-[60] bg-obsidian/98 backdrop-blur-xl border-t border-slateBorder px-2 pb-[env(safe-area-inset-bottom)]"
     >
       <div className="grid grid-cols-4 h-16">
         <NavButton

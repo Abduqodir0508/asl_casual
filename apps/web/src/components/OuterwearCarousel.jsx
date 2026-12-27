@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { ChevronLeft, ChevronRight, ShoppingBag, Check, Phone } from 'lucide-react';
-import { formatUZS, calcDiscountPercent, BRAND, t } from '@asl/shared';
+import { formatUZS, calcDiscountPercent, categoryLabel, BRAND, t } from '@asl/shared';
 
 const AUTO_ROTATE_MS = 3800;
 const RESUME_AFTER_MS = 5000;
@@ -291,7 +291,7 @@ export function OuterwearCarousel({
                   <div className="absolute inset-x-4 bottom-3.5 flex items-end justify-between gap-2 pointer-events-none">
                     <div>
                       <p className="text-[10px] uppercase tracking-[0.22em] text-stone/90">
-                        {product.category}
+                        {categoryLabel(product.category, lang)}
                       </p>
                       <h3 className="font-serif text-xl sm:text-2xl text-offwhite leading-tight line-clamp-1">
                         {product.title}
@@ -423,7 +423,7 @@ export function OuterwearCarousel({
                 type="button"
                 disabled={Number(activeProduct.stock) <= 0}
                 onClick={() => handleAdd(activeProduct)}
-                className="flex-1 h-12 rounded-xl bg-stone text-obsidian font-semibold text-xs uppercase tracking-[0.18em] flex items-center justify-center gap-2 hover:bg-offwhite transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                className="flex-1 min-h-[48px] px-4 rounded-xl bg-stone text-obsidian font-bold text-xs uppercase tracking-[0.16em] flex items-center justify-center gap-2 hover:bg-offwhite transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 {justAddedId === activeProduct.id ? (
                   <>
@@ -451,14 +451,14 @@ export function OuterwearCarousel({
                     color: activeColor,
                   });
                 }}
-                className="h-12 px-5 rounded-xl bg-obsidian border border-slateBorder text-offwhite text-xs uppercase tracking-[0.16em] font-medium hover:border-stone/60 transition-colors disabled:opacity-40"
+                className="min-h-[48px] px-5 rounded-xl bg-obsidian border border-slateBorder text-offwhite text-xs uppercase tracking-[0.16em] font-semibold hover:border-stone/60 transition-colors disabled:opacity-40"
               >
                 {t(lang, 'quickOrder')}
               </button>
 
               <a
                 href={`tel:${BRAND.phoneRaw}`}
-                className="h-12 px-4 rounded-xl bg-obsidian border border-slateBorder text-mist/85 hover:text-offwhite hover:border-mist/40 transition-colors flex items-center justify-center gap-2 text-xs tabular-nums"
+                className="min-h-[48px] px-4 rounded-xl bg-obsidian border border-slateBorder text-mist/85 hover:text-offwhite hover:border-mist/40 transition-colors flex items-center justify-center gap-2 text-xs tabular-nums"
                 title={BRAND.phone}
               >
                 <Phone className="w-3.5 h-3.5 text-stone" />

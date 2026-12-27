@@ -48,8 +48,15 @@ export const BRAND = {
 
 export const CATEGORIES = [
   { id: 'all', uz: 'Barchasi', ru: 'Все модели' },
-  { id: 'kurtka', uz: 'Klassik kurtkalar', ru: 'Классические куртки' },
-  { id: 'wool', uz: 'Jun & Field', ru: 'Шерсть и Field' },
-  { id: 'coat', uz: 'Palto & Trench', ru: 'Пальто и тренчи' },
-  { id: 'bomber', uz: 'Bomberlar', ru: 'Бомберы' },
+  { id: 'kurtka', uz: 'Klassik kurtka', ru: 'Классическая куртка' },
+  { id: 'wool', uz: 'Jun kurtka', ru: 'Шерстяная куртка' },
+  { id: 'coat', uz: 'Palto & Trench', ru: 'Пальто и тренч' },
+  { id: 'bomber', uz: 'Bomber', ru: 'Бомбер' },
 ];
+
+export function categoryLabel(slug, lang = 'uz') {
+  const key = String(slug || '').toLowerCase().trim();
+  const match = CATEGORIES.find((c) => c.id === key);
+  if (match) return lang === 'ru' ? match.ru : match.uz;
+  return String(slug || '');
+}

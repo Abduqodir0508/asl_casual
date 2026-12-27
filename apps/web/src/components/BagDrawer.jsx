@@ -137,8 +137,10 @@ export function BagDrawer({
 
   if (!open) return null;
 
+  const totalQty = items.reduce((s, i) => s + i.qty, 0);
+
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
+    <div className="fixed inset-x-0 top-0 bottom-[calc(64px+env(safe-area-inset-bottom))] md:inset-0 z-50 flex justify-end">
       <div
         className="absolute inset-0 bg-black/70 backdrop-blur-sm"
         onClick={onClose}
@@ -146,11 +148,11 @@ export function BagDrawer({
 
       <aside className="relative z-10 w-full max-w-md bg-obsidian border-l border-slateBorder h-full flex flex-col shadow-monolith">
         {/* Header */}
-        <div className="px-6 py-5 border-b border-slateBorder flex items-center justify-between">
+        <div className="px-4 py-3.5 sm:px-6 sm:py-5 border-b border-slateBorder flex items-center justify-between gap-3">
           <div>
-            <h2 className="font-serif text-2xl text-offwhite">{t(lang, 'bag')}</h2>
-            <p className="text-[11px] uppercase tracking-[0.18em] text-mist/50 tabular-nums">
-              {items.reduce((s, i) => s + i.qty, 0)} item(s)
+            <h2 className="font-serif text-2xl text-offwhite leading-tight">{t(lang, 'bag')}</h2>
+            <p className="text-[11px] uppercase tracking-[0.14em] text-mist/55 tabular-nums">
+              {lang === 'ru' ? `${totalQty} товар(а)` : `${totalQty} ta mahsulot`}
             </p>
           </div>
           <button
@@ -159,15 +161,15 @@ export function BagDrawer({
               setCreatedOrder(null);
               onClose();
             }}
-            className="w-9 h-9 rounded-full border border-slateBorder flex items-center justify-center text-mist hover:text-offwhite hover:border-stone/50 transition-colors"
-            aria-label="Close"
+            className="w-10 h-10 rounded-full border border-slateBorder flex items-center justify-center text-mist hover:text-offwhite hover:border-stone/50 transition-colors shrink-0"
+            aria-label="Yopish"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5">
+        <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5 space-y-5">
           {createdOrder ? (
             <div className="h-full flex flex-col items-center justify-center text-center py-10">
               <div className="w-14 h-14 rounded-full bg-stone/15 border border-stone/40 flex items-center justify-center mb-5">
@@ -181,7 +183,7 @@ export function BagDrawer({
               </p>
               <div className="w-full bg-charcoal border border-slateBorder rounded-xl p-4 text-left mb-6 space-y-1.5">
                 <div className="flex justify-between text-xs text-mist/60">
-                  <span>Order ID</span>
+                  <span>{lang === 'ru' ? 'ID заказа' : 'Buyurtma ID'}</span>
                   <span className="font-mono text-offwhite">{createdOrder.id}</span>
                 </div>
                 {createdOrder.address && (
@@ -381,7 +383,7 @@ export function BagDrawer({
               type="submit"
               form="asl-checkout-form"
               disabled={submitting}
-              className="w-full h-12 rounded-xl bg-stone text-obsidian text-xs font-semibold uppercase tracking-[0.18em] hover:bg-offwhite transition-colors disabled:opacity-50"
+              className="w-full min-h-[48px] rounded-xl bg-stone text-obsidian text-xs font-bold uppercase tracking-[0.16em] hover:bg-offwhite transition-colors disabled:opacity-50"
             >
               {submitting ? '...' : t(lang, 'placeOrder')}
             </button>

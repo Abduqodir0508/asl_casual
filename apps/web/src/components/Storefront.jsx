@@ -347,9 +347,9 @@ export function Storefront({ initialProducts = [], initialCategories = [] }) {
           </div>
 
           {loading ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-              {[1, 2, 3].map((n) => (
-                <div key={n} className="h-[460px] rounded-2xl skeleton-lux border border-slateBorder" />
+            <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-6">
+              {[1, 2, 3, 4].map((n) => (
+                <div key={n} className="h-[340px] sm:h-[460px] rounded-2xl skeleton-lux border border-slateBorder" />
               ))}
             </div>
           ) : filteredProducts.length === 0 ? (
@@ -357,7 +357,7 @@ export function Storefront({ initialProducts = [], initialCategories = [] }) {
               <p className="text-sm text-mist/60">{t(lang, 'noProducts')}</p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+            <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-6">
               {filteredProducts.map((product) => (
                 <ProductCard
                   key={product.id}
