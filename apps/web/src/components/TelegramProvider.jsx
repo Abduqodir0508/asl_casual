@@ -17,24 +17,33 @@ export function TelegramProvider({ children }) {
   });
 
   useEffect(() => {
-    const wa = typeof window !== 'undefined' ? window.Telegram?.WebApp : null;
-    if (!wa) return;
+    const init = () => {
+      const wa = typeof window !== 'undefined' ? window.Telegram?.WebApp : null;
+      if (!wa) return false;
 
-    const isInsideTelegram = Boolean(wa.initData && wa.initData.length > 0);
-    try {
-      wa.ready?.();
-      wa.expand?.();
-      wa.setHeaderColor?.('#0B0C0E');
-      wa.setBackgroundColor?.('#0B0C0E');
-    } catch {
-      // Ignore older Telegram client warnings
+      const isInsideTelegram = Boolean(wa.initData && wa.initData.length > 0);
+      try {
+        wa.ready?.();
+        wa.expand?.();
+        wa.setHeaderColor?.('#0B0C0E');
+        wa.setBackgroundColor?.('#0B0C0E');
+      } catch {
+        // Ignore older Telegram client warnings
+      }
+
+      setState({
+        isMiniApp: isInsideTelegram,
+        tgUser: wa.initDataUnsafe?.user || null,
+        webApp: wa,
+      });
+      return true;
+    };
+
+    if (!init()) {
+      const onLoad = () => init();
+      window.addEventListener('load', onLoad, { once: true });
+      return () => window.removeEventListener('load', onLoad);
     }
-
-    setState({
-      isMiniApp: isInsideTelegram,
-      tgUser: wa.initDataUnsafe?.user || null,
-      webApp: wa,
-    });
   }, []);
 
   const haptic = useCallback(

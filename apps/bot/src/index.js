@@ -3,18 +3,26 @@ import { Telegraf, Markup, session } from 'telegraf';
 import { formatUZS, BRAND } from '@asl/shared';
 import { api } from './api.js';
 
-const TOKEN = process.env.TELEGRAM_BOT_TOKEN;
-const WEB_APP_URL = process.env.WEB_APP_URL || 'http://localhost:3000';
+const TOKEN = String(process.env.TELEGRAM_BOT_TOKEN || process.env.BOT_TOKEN || '').trim();
+const WEB_APP_URL = String(process.env.WEB_APP_URL || 'http://localhost:3000').trim();
+
+// Load configurable admin IDs strictly from environment variables (zero hardcoding)
 const ADMIN_IDS = new Set(
-  (process.env.ADMIN_TG_IDS || '')
-    .split(',')
+  [
+    process.env.ADMIN_TG_IDS,
+    process.env.ADMIN_USER_ID,
+    process.env.ADMIN_CHAT_IDS,
+    process.env.ADMIN_CHAT_ID,
+  ]
+    .filter(Boolean)
+    .flatMap((val) => String(val).split(','))
     .map((s) => s.trim())
     .filter(Boolean)
 );
 
 if (!TOKEN) {
-  console.error('[ASL Bot] Missing TELEGRAM_BOT_TOKEN in environment.');
-  console.error('[ASL Bot] Copy .env.example to apps/bot/.env and add your bot token from @BotFather.');
+  console.error('[ASL Bot] Missing TELEGRAM_BOT_TOKEN (or BOT_TOKEN) in environment.');
+  console.error('[ASL Bot] Copy .env.example to apps/bot/.env and configure your bot token.');
   process.exit(1);
 }
 
@@ -22,8 +30,8 @@ const bot = new Telegraf(TOKEN);
 bot.use(session());
 
 const isAdmin = (ctx) => {
-  const id = String(ctx.from?.id || '');
-  return id && ADMIN_IDS.has(id);
+  const id = String(ctx.from?.id || '').trim();
+  return Boolean(id && ADMIN_IDS.has(id));
 };
 
 const requireAdmin = (ctx) => {
@@ -34,27 +42,97 @@ const requireAdmin = (ctx) => {
   return true;
 };
 
-const mainKeyboard = (ctx) => {
-  const buttons = [
-    [
-      WEB_APP_URL.startsWith('https://')
-        ? Markup.button.webApp('🛍 Do‘konni ochish (Mini App)', WEB_APP_URL)
-        : Markup.button.url('🛍 Do‘konni ochish', WEB_APP_URL),
-    ],
+const storeButton = (label = '🛍 Do‘konni ochish') =>
+  WEB_APP_URL.startsWith('https://')
+    ? Markup.button.webApp(label, WEB_APP_URL)
+    : Markup.button.url(label, WEB_APP_URL);
+
+// Role-based INLINE keyboard (never shows Admin Panel to regular users)
+const mainInlineKeyboard = (ctx) => {
+  const rows = [
+    [storeButton('🛍 Do‘konni ochish')],
     [
       Markup.button.callback('🧥 Kolleksiya', 'cmd_catalog'),
       Markup.button.callback('📦 Buyurtmalarim', 'cmd_orders'),
     ],
     [
-      Markup.button.url('📞 Admin bilan aloqa', `tel:${BRAND.phoneRaw}`),
+      Markup.button.url('📞 Aloqa', `tel:${BRAND.phoneRaw}`),
       Markup.button.url('📸 Instagram', BRAND.instagramUrl),
     ],
   ];
   if (isAdmin(ctx)) {
-    buttons.push([Markup.button.callback('🔐 Admin Panel', 'cmd_admin')]);
+    rows.push([Markup.button.callback('🔐 Admin Panel', 'cmd_admin')]);
   }
-  return Markup.inlineKeyboard(buttons);
+  return Markup.inlineKeyboard(rows);
 };
+
+// Role-based PERSISTENT reply keyboard (never shows Admin Panel to regular users)
+const persistentReplyKeyboard = (ctx) => {
+  const storeBtn = WEB_APP_URL.startsWith('https://')
+    ? Markup.button.webApp('🛍 Do‘konni ochish', WEB_APP_URL)
+    : '🛍 Do‘konni ochish';
+
+  const rows = [
+    [storeBtn],
+    ['🧥 Kolleksiya', '📦 Buyurtmalarim'],
+  ];
+  if (isAdmin(ctx)) {
+    rows.push(['🔐 Admin Panel']);
+  }
+  return Markup.keyboard(rows).resize();
+};
+
+// Format rich HTML order notification (shared format with apps/web/src/lib/db.js)
+function formatOrderHtml(order, heading = 'YANGI BUYURTMA — ASL CASUAL') {
+  const esc = (s) =>
+    String(s || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+
+  const coords = order.coordinates?.lat && order.coordinates?.lng ? order.coordinates : null;
+  const gmapsUrl = coords
+    ? `https://maps.google.com/?q=${coords.lat},${coords.lng}`
+    : null;
+  const yandexUrl = coords
+    ? `https://yandex.uz/maps/?pt=${coords.lng},${coords.lat}&z=16&l=map`
+    : null;
+
+  const userLines = [
+    `👤 <b>Mijoz:</b> ${esc(order.customer_name)}`,
+    `📞 <b>Telefon:</b> ${esc(order.phone)}`,
+    order.tg_username ? `💬 <b>Telegram:</b> @${esc(String(order.tg_username).replace(/^@/, ''))}` : null,
+    order.tg_user_id ? `🪪 <b>TG ID:</b> <code>${esc(order.tg_user_id)}</code>` : null,
+    order.user_id ? `🔑 <b>User ID:</b> <code>${esc(order.user_id)}</code>` : null,
+  ].filter(Boolean);
+
+  const itemLines = (order.items_json || []).map(
+    (i, idx) =>
+      `${idx + 1}. <b>${esc(i.title)}</b>\n    O‘lcham: ${esc(i.size)} | Rang: ${esc(i.color)} | ${i.qty} dona × ${Number(i.unit_price_uzs || 0).toLocaleString('ru-RU')} = <b>${Number(i.line_total_uzs || 0).toLocaleString('ru-RU')} so'm</b>`
+  );
+
+  return [
+    `🛍 <b>${esc(heading)}</b>`,
+    `━━━━━━━━━━━━━━━━━━`,
+    `🆔 <b>Buyurtma:</b> <code>${esc(order.id)}</code>`,
+    `📍 <b>Manba:</b> ${esc(String(order.source || 'web').toUpperCase())}`,
+    ``,
+    ...userLines,
+    ``,
+    order.address ? `🏠 <b>Manzil:</b> ${esc(order.address)}` : null,
+    coords
+      ? `🗺 <b>Xarita:</b> <a href="${gmapsUrl}">Google Maps</a> · <a href="${yandexUrl}">Yandex Maps</a>\n📌 <code>${coords.lat}, ${coords.lng}</code>`
+      : null,
+    order.notes ? `📝 <b>Izoh:</b> ${esc(order.notes)}` : null,
+    ``,
+    `<b>Buyurtma tarkibi:</b>`,
+    ...itemLines,
+    ``,
+    `💰 <b>JAMI: ${Number(order.total_uzs || 0).toLocaleString('ru-RU')} so'm</b>`,
+  ]
+    .filter((l) => l !== null)
+    .join('\n');
+}
 
 // =============================================================================
 // /start
@@ -68,10 +146,22 @@ bot.start(async (ctx) => {
     ``,
     `📞 Admin: ${BRAND.phone}`,
     ``,
-    `Buyurtma berish uchun Mini App yoki /catalog bo‘limini tanlang:`,
+    `Buyurtma berish uchun «Do‘konni ochish» tugmasini bosing:`,
   ].join('\n');
 
-  await ctx.replyWithMarkdown(welcome, mainKeyboard(ctx));
+  await ctx.replyWithMarkdown(welcome, persistentReplyKeyboard(ctx));
+  await ctx.reply('Tezkor menyu:', mainInlineKeyboard(ctx));
+});
+
+// Handle persistent keyboard button taps
+bot.hears('🧥 Kolleksiya', sendCatalog);
+bot.hears('📦 Buyurtmalarim', sendOrders);
+bot.hears('🛍 Do‘konni ochish', (ctx) =>
+  ctx.reply(`Do‘kon manzili: ${WEB_APP_URL}`, mainInlineKeyboard(ctx))
+);
+bot.hears('🔐 Admin Panel', (ctx) => {
+  if (!isAdmin(ctx)) return; // Silently ignore unauthorized tap
+  return sendAdminHelp(ctx);
 });
 
 // =============================================================================
@@ -108,9 +198,7 @@ async function sendCatalog(ctx) {
       Markup.button.callback(`⚡ Tez buyurtma: ${p.title}`, `quick_order:${p.id}`),
     ]);
 
-    if (WEB_APP_URL.startsWith('https://')) {
-      buttons.unshift([Markup.button.webApp('🛍 3D Vitrina (Mini App)', WEB_APP_URL)]);
-    }
+    buttons.unshift([storeButton('🛍 3D Vitrina (Do‘konni ochish)')]);
 
     await ctx.replyWithMarkdown(lines.join('\n'), Markup.inlineKeyboard(buttons));
   } catch (err) {
@@ -155,12 +243,15 @@ async function sendOrders(ctx) {
           .map((i) => `${i.title} (${i.size}) ×${i.qty}`)
           .join(', ');
         return [
-          `🆔 \`${o.id}\` • *${o.status.toUpperCase()}* (${o.source})`,
+          `🆔 \`${o.id}\` • *${String(o.status || 'new').toUpperCase()}* (${o.source})`,
           `👤 ${o.customer_name} | ${o.phone}`,
           `🧥 ${items}`,
+          o.address ? `🏠 ${o.address}` : null,
           `💰 *${formatUZS(o.total_uzs)}*`,
           `────────────`,
-        ].join('\n');
+        ]
+          .filter(Boolean)
+          .join('\n');
       }),
     ];
 
@@ -177,7 +268,7 @@ bot.action('cmd_orders', async (ctx) => {
 });
 
 // =============================================================================
-// ADMIN COMMANDS (Role-protected via ADMIN_TG_IDS)
+// ADMIN COMMANDS (Strictly role-protected via env vars)
 // =============================================================================
 function sendAdminHelp(ctx) {
   if (!requireAdmin(ctx)) return;
@@ -199,6 +290,9 @@ function sendAdminHelp(ctx) {
 
 bot.command('admin', sendAdminHelp);
 bot.action('cmd_admin', async (ctx) => {
+  if (!isAdmin(ctx)) {
+    return ctx.answerCbQuery('⛔ Ruxsat yo‘q', { show_alert: true });
+  }
   await ctx.answerCbQuery();
   await sendAdminHelp(ctx);
 });
@@ -214,7 +308,6 @@ bot.command('add_product', async (ctx) => {
   if (!requireAdmin(ctx)) return;
   const rawArgs = ctx.message.text.replace(/^\/add_product\s*/i, '').trim();
 
-  // Quick 1-line format: /add_product Title | price | stock | category
   if (rawArgs.includes('|')) {
     const [title, price, stock = '10', category = 'kurtka'] = rawArgs
       .split('|')
@@ -227,7 +320,7 @@ bot.command('add_product', async (ctx) => {
         category,
         sizes: ['S', 'M', 'L', 'XL', 'XXL'],
         colors: [{ name: 'Obsidian Black', hex: '#111317' }],
-        images: ['/products/obsidian-classic.jpg'],
+        images: ['/products/asl-wool-stone.jpg'],
         is_featured: true,
       });
       return ctx.replyWithMarkdown(
@@ -238,12 +331,9 @@ bot.command('add_product', async (ctx) => {
     }
   }
 
-  // Interactive wizard
   ctx.session = ctx.session || {};
   ctx.session.addProduct = { step: 'title', data: {} };
-  await ctx.reply(
-    '➕ Yangi mahsulot nomini yuboring (bekor qilish uchun /cancel):'
-  );
+  await ctx.reply('➕ Yangi mahsulot nomini yuboring (bekor qilish uchun /cancel):');
 });
 
 // /price <id_or_slug> <new_price> [compare_price]
@@ -302,7 +392,7 @@ bot.command('delete', async (ctx) => {
 });
 
 bot.action(/^confirm_del:(.+)$/, async (ctx) => {
-  if (!requireAdmin(ctx)) return ctx.answerCbQuery('Denied');
+  if (!isAdmin(ctx)) return ctx.answerCbQuery('⛔ Ruxsat yo‘q', { show_alert: true });
   const idOrSlug = ctx.match[1];
   try {
     const deleted = await api.deleteProduct(idOrSlug);
@@ -324,13 +414,14 @@ bot.on('text', async (ctx) => {
   const sessionData = ctx.session || {};
   const text = ctx.message.text.trim();
 
-  // Quick Order flow
   if (sessionData.quickOrder?.step === 'phone') {
     const { productId } = sessionData.quickOrder;
     try {
       const order = await api.createOrder({
         source: 'bot',
-        customer_name: [ctx.from.first_name, ctx.from.last_name].filter(Boolean).join(' ') || 'Telegram User',
+        customer_name:
+          [ctx.from.first_name, ctx.from.last_name].filter(Boolean).join(' ') ||
+          'Telegram User',
         phone: text,
         tg_user_id: ctx.from.id,
         tg_username: ctx.from.username,
@@ -345,7 +436,6 @@ bot.on('text', async (ctx) => {
     }
   }
 
-  // Add Product Wizard (Admin)
   const wiz = sessionData.addProduct;
   if (!wiz || !isAdmin(ctx)) return;
 
@@ -379,7 +469,7 @@ bot.on('text', async (ctx) => {
         ...wiz.data,
         sizes: ['S', 'M', 'L', 'XL', 'XXL'],
         colors: [{ name: 'Obsidian Black', hex: '#111317' }],
-        images: ['/products/obsidian-classic.jpg'],
+        images: ['/products/asl-wool-stone.jpg'],
         is_featured: true,
       });
       ctx.session.addProduct = null;
@@ -394,8 +484,7 @@ bot.on('text', async (ctx) => {
 });
 
 // =============================================================================
-// Realtime SSE Listener -> Instant Admin Alerts
-// (Deduplicates with server push if TELEGRAM_BOT_TOKEN is shared)
+// Realtime SSE Listener -> Full Admin Order Alerts
 // =============================================================================
 const seenOrders = new Set();
 
@@ -430,14 +519,14 @@ async function startEventListener() {
               const o = evt.payload;
               if (seenOrders.has(o.id)) continue;
               seenOrders.add(o.id);
-              const msg = [
-                `🔔 *YANGI BUYURTMA (JONLI)*`,
-                `🆔 \`${o.id}\` | Manba: *${String(o.source).toUpperCase()}*`,
-                `👤 ${o.customer_name} • ${o.phone}`,
-                `💰 *${formatUZS(o.total_uzs)}*`,
-              ].join('\n');
+              const html = formatOrderHtml(o, 'YANGI BUYURTMA (JONLI)');
               for (const adminId of ADMIN_IDS) {
-                bot.telegram.sendMessage(adminId, msg, { parse_mode: 'Markdown' }).catch(() => {});
+                bot.telegram
+                  .sendMessage(adminId, html, {
+                    parse_mode: 'HTML',
+                    disable_web_page_preview: true,
+                  })
+                  .catch(() => {});
               }
             }
           } catch {
@@ -452,9 +541,34 @@ async function startEventListener() {
   }
 }
 
-bot.launch().then(() => {
-  console.log(`[ASL Bot] Running as @${bot.botInfo?.username || 'asl_casual_bot'}`);
+async function configureBotMenus() {
+  // Public command list: NO admin commands exposed to regular users
+  await bot.telegram
+    .setMyCommands([
+      { command: 'start', description: 'Botni boshlash va do‘konni ochish' },
+      { command: 'catalog', description: 'Kurtkalar katalogi' },
+      { command: 'orders', description: 'Mening buyurtmalarim' },
+    ])
+    .catch(() => {});
+
+  // Set bottom-left Telegram Menu Button to open Mini App when HTTPS URL is configured
+  if (WEB_APP_URL.startsWith('https://')) {
+    await bot.telegram
+      .setChatMenuButton({
+        menuButton: {
+          type: 'web_app',
+          text: 'Do‘konni ochish',
+          web_app: { url: WEB_APP_URL },
+        },
+      })
+      .catch(() => {});
+  }
+}
+
+bot.launch().then(async () => {
+  console.log(`[ASL Bot] Running as @${bot.botInfo?.username || 'aslcasual_bot'}`);
   console.log(`[ASL Bot] Connected to shared API: ${api.baseUrl}`);
+  await configureBotMenus();
   startEventListener();
 });
 
