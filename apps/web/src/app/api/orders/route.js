@@ -39,8 +39,12 @@ export async function POST(request) {
       data.user_id = sessionUser.id;
     }
 
-    const order = await createOrder(data);
-    return Response.json({ order }, { status: 201 });
+    const created = await createOrder(data);
+    const { _telegram, ...order } = created;
+    return Response.json(
+      { order, telegram: _telegram || { ok: false, reason: 'unknown' } },
+      { status: 201 }
+    );
   } catch (err) {
     return Response.json({ error: err.message }, { status: 500 });
   }

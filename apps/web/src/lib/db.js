@@ -707,14 +707,21 @@ export async function listOrders({ tgUserId } = {}) {
   );
 }
 
+export function phoneTail9(phone) {
+  const digits = String(phone || '').replace(/\D/g, '');
+  return digits.length >= 9 ? digits.slice(-9) : digits;
+}
+
 export async function listOrdersForUser({ userId, phone } = {}) {
   const normalizedPhone = normalizePhone(phone);
-  if (!userId && !normalizedPhone) return [];
+  const tail9 = phoneTail9(phone);
+  if (!userId && !normalizedPhone && !tail9) return [];
 
   const all = await listOrders();
   return all.filter((o) => {
     if (userId && o.user_id && String(o.user_id) === String(userId)) return true;
     if (normalizedPhone && normalizePhone(o.phone) === normalizedPhone) return true;
+    if (tail9 && tail9.length === 9 && phoneTail9(o.phone) === tail9) return true;
     return false;
   });
 }
@@ -739,6 +746,7 @@ export async function createOrder(orderData) {
       title: product ? product.title : String(item.title || 'Kurtka'),
       size: String(item.size || 'L'),
       color: String(item.color || 'Classic'),
+      image: item.image || product?.images?.[0] || null,
       qty,
       unit_price_uzs: unitPrice,
       line_total_uzs: lineTotal,
@@ -768,8 +776,8 @@ export async function createOrder(orderData) {
     const db = await getMongoDb();
     await db.collection('orders').insertOne({ ...order });
     broadcastEvent('order.created', order);
-    await notifyTelegramAdmins(order).catch(() => {});
-    return order;
+    const telegram = await notifyTelegramAdmins(order);
+    return { ...order, _telegram: telegram };
   }
 
   if (mode === 'supabase') {
@@ -792,16 +800,16 @@ export async function createOrder(orderData) {
       .single();
     if (error) throw error;
     broadcastEvent('order.created', data);
-    await notifyTelegramAdmins(data).catch(() => {});
-    return data;
+    const telegram = await notifyTelegramAdmins(data);
+    return { ...data, _telegram: telegram };
   }
 
   const db = await ensureLocalDb();
   db.orders.unshift(order);
   await writeLocalDb(db);
   broadcastEvent('order.created', order);
-  await notifyTelegramAdmins(order).catch(() => {});
-  return order;
+  const telegram = await notifyTelegramAdmins(order);
+  return { ...order, _telegram: telegram };
 }
 
 export async function updateOrderStatus(orderId, status) {
@@ -843,13 +851,28 @@ export async function updateOrderStatus(orderId, status) {
 
 // Direct Telegram Bot API alert to ADMIN_TG_IDS (configured strictly via env vars)
 async function notifyTelegramAdmins(order) {
-  const token = String(process.env.TELEGRAM_BOT_TOKEN || '').trim();
-  const adminIds = String(process.env.ADMIN_TG_IDS || '')
-    .split(',')
+  const token = String(
+    process.env.TELEGRAM_BOT_TOKEN || process.env.BOT_TOKEN || ''
+  ).trim();
+  const adminIds = [
+    process.env.ADMIN_TG_IDS,
+    process.env.ADMIN_USER_ID,
+    process.env.ADMIN_CHAT_IDS,
+    process.env.ADMIN_CHAT_ID,
+  ]
+    .filter(Boolean)
+    .flatMap((v) => String(v).split(','))
     .map((s) => s.trim())
     .filter(Boolean);
 
-  if (!token || adminIds.length === 0) return;
+  if (!token) {
+    return { ok: false, sent: 0, failed: 0, reason: 'Missing TELEGRAM_BOT_TOKEN env var' };
+  }
+  if (adminIds.length === 0) {
+    return { ok: false, sent: 0, failed: 0, reason: 'Missing ADMIN_TG_IDS env var' };
+  }
+
+  const uniqueAdminIds = [...new Set(adminIds)];
 
   const esc = (s) =>
     String(s || '')
@@ -868,7 +891,7 @@ async function notifyTelegramAdmins(order) {
   const userLines = [
     `👤 <b>Mijoz:</b> ${esc(order.customer_name)}`,
     `📞 <b>Telefon:</b> ${esc(order.phone)}`,
-    order.tg_username ? `💬 <b>Telegram:</b> @${esc(order.tg_username.replace(/^@/, ''))}` : null,
+    order.tg_username ? `💬 <b>Telegram:</b> @${esc(String(order.tg_username).replace(/^@/, ''))}` : null,
     order.tg_user_id ? `🪪 <b>TG ID:</b> <code>${esc(order.tg_user_id)}</code>` : null,
     order.user_id ? `🔑 <b>User ID:</b> <code>${esc(order.user_id)}</code>` : null,
   ].filter(Boolean);
@@ -900,18 +923,41 @@ async function notifyTelegramAdmins(order) {
 
   const text = lines.join('\n');
 
-  await Promise.allSettled(
-    adminIds.map((chatId) =>
-      fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          chat_id: chatId,
-          text,
-          parse_mode: 'HTML',
-          disable_web_page_preview: true,
-        }),
-      })
-    )
+  const results = await Promise.all(
+    uniqueAdminIds.map(async (chatId) => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 8000);
+      try {
+        const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
+          body: JSON.stringify({
+            chat_id: chatId,
+            text,
+            parse_mode: 'HTML',
+            disable_web_page_preview: true,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+          return { chatId, ok: false, error: data.description || `HTTP ${res.status}` };
+        }
+        return { chatId, ok: true };
+      } catch (err) {
+        return { chatId, ok: false, error: err.message };
+      } finally {
+        clearTimeout(timer);
+      }
+    })
   );
+
+  const sent = results.filter((r) => r.ok).length;
+  const failed = results.filter((r) => !r.ok);
+  return {
+    ok: sent > 0,
+    sent,
+    failed: failed.length,
+    reason: failed.length > 0 && sent === 0 ? failed.map((f) => f.error).join('; ') : null,
+  };
 }

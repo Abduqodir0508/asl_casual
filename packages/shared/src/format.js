@@ -60,3 +60,55 @@ export function categoryLabel(slug, lang = 'uz') {
   if (match) return lang === 'ru' ? match.ru : match.uz;
   return String(slug || '');
 }
+
+const WOOL_VARIANT_IMAGE_FALLBACK = {
+  'warm stone': '/products/asl-wool-stone.jpg',
+  stone: '/products/asl-wool-stone.jpg',
+  'espresso brown': '/products/asl-wool-espresso.jpg',
+  espresso: '/products/asl-wool-espresso.jpg',
+  charcoal: '/products/asl-wool-charcoal.jpg',
+};
+
+/**
+ * Resolve the exact image URL for a selected product color variant.
+ * Checks: color.image -> variants[color].image -> imagesByColor[color] -> wool colorway map -> images[0].
+ */
+export function resolveColorImage(product, colorName) {
+  if (!product) return '/products/asl-wool-stone.jpg';
+  const target = String(colorName || '').trim().toLowerCase();
+
+  // 1) Explicit image on product.colors array item
+  if (target && Array.isArray(product.colors)) {
+    const matched = product.colors.find(
+      (c) => String(c?.name || '').trim().toLowerCase() === target
+    );
+    if (matched?.image) return matched.image;
+  }
+
+  // 2) product.variants[color].image
+  if (target && product.variants && typeof product.variants === 'object') {
+    const entry = Object.entries(product.variants).find(
+      ([k]) => k.trim().toLowerCase() === target
+    );
+    if (entry?.[1]?.image) return entry[1].image;
+  }
+
+  // 3) product.imagesByColor[color]
+  if (target && product.imagesByColor && typeof product.imagesByColor === 'object') {
+    const entry = Object.entries(product.imagesByColor).find(
+      ([k]) => k.trim().toLowerCase() === target
+    );
+    if (entry?.[1]) return entry[1];
+  }
+
+  // 4) Built-in fallback for wool field jacket colorways (even for existing DB records without colors[].image)
+  const isWoolField =
+    String(product.category || '').toLowerCase() === 'wool' ||
+    String(product.slug || '').toLowerCase().includes('wool-field');
+  if (isWoolField && target && WOOL_VARIANT_IMAGE_FALLBACK[target]) {
+    return WOOL_VARIANT_IMAGE_FALLBACK[target];
+  }
+
+  // 5) Default product image
+  return product.images?.[0] || '/products/asl-wool-stone.jpg';
+}

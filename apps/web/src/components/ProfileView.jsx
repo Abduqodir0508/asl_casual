@@ -34,18 +34,27 @@ export function ProfileView() {
   const { user, token, isAuthenticated, openAuthModal, logout } = useAuth();
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
 
   const loadOrders = useCallback(async () => {
     if (!token) return;
     setLoading(true);
+    setError(null);
     try {
       const res = await fetch('/api/orders/me', {
         cache: 'no-store',
         headers: { Authorization: `Bearer ${token}` },
       });
-      if (!res.ok) return;
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (res.status === 401) {
+          throw new Error('Sessiya muddati tugagan. Iltimos, qaytadan kiring.');
+        }
+        throw new Error(data.error || 'Buyurtmalarni yuklab bo‘lmadi');
+      }
       setOrders(data.orders || []);
+    } catch (err) {
+      setError(err.message);
     } finally {
       setLoading(false);
     }
@@ -53,6 +62,9 @@ export function ProfileView() {
 
   useEffect(() => {
     loadOrders();
+    const onFocus = () => loadOrders();
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
   }, [loadOrders]);
 
   // Live order status updates via SSE
@@ -167,6 +179,19 @@ export function ProfileView() {
                   + Yangi xarid
                 </Link>
               </div>
+
+              {error && (
+                <div className="px-4 py-3 rounded-xl bg-red-950/40 border border-red-900/50 text-xs text-red-200 flex items-center justify-between gap-3">
+                  <span>{error}</span>
+                  <button
+                    type="button"
+                    onClick={loadOrders}
+                    className="underline text-stone shrink-0"
+                  >
+                    Qayta urinish
+                  </button>
+                </div>
+              )}
 
               {loading ? (
                 <div className="space-y-3">

@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { ChevronLeft, ChevronRight, ShoppingBag, Check, Phone, Bookmark } from 'lucide-react';
-import { formatUZS, calcDiscountPercent, categoryLabel, BRAND, t } from '@asl/shared';
+import { formatUZS, calcDiscountPercent, categoryLabel, resolveColorImage, BRAND, t } from '@asl/shared';
 import { AnimatedPrice } from './AnimatedPrice';
 
 const AUTO_ROTATE_MS = 3800;
@@ -137,10 +137,12 @@ export function OuterwearCarousel({
   const handleAdd = (p) => {
     if (Number(p.stock) <= 0) return;
     pauseAndScheduleResume();
+    const color = getSelectedColor(p);
     const added = onAddToBag({
       product: p,
       size: getSelectedSize(p),
-      color: getSelectedColor(p),
+      color,
+      image: resolveColorImage(p, color),
     });
     if (added !== false) {
       setJustAddedId(p.id);
@@ -303,10 +305,10 @@ export function OuterwearCarousel({
 
                 <div className="relative aspect-[3/4] w-full flex items-center justify-center overflow-hidden p-2 pt-8 pb-12">
                   <img
-                    src={product.images?.[0] || '/products/asl-wool-stone.jpg'}
-                    alt={product.title}
+                    src={resolveColorImage(product, getSelectedColor(product))}
+                    alt={`${product.title} — ${getSelectedColor(product)}`}
                     draggable={false}
-                    className={`w-full h-full object-contain object-center apparel-cutout-shadow transition-transform duration-700 ${
+                    className={`w-full h-full object-contain object-center apparel-cutout-shadow transition-all duration-500 ${
                       isCenter ? 'scale-[1.03]' : 'scale-100'
                     }`}
                   />
@@ -472,6 +474,7 @@ export function OuterwearCarousel({
                     product: activeProduct,
                     size: activeSize,
                     color: activeColor,
+                    image: resolveColorImage(activeProduct, activeColor),
                   });
                 }}
                 className="min-h-[48px] px-5 rounded-xl bg-obsidian border border-slateBorder text-offwhite text-xs uppercase tracking-[0.16em] font-semibold hover:border-stone/60 transition-colors disabled:opacity-40"

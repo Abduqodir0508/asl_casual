@@ -3,7 +3,7 @@
 import { useState, useMemo, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { ShoppingBag, Search, Phone, Radio, User, LogOut, Bookmark } from 'lucide-react';
-import { BRAND, t } from '@asl/shared';
+import { BRAND, resolveColorImage, t } from '@asl/shared';
 import { ACMonogram } from './ACMonogram';
 import { OuterwearCarousel } from './OuterwearCarousel';
 import { ProductCard } from './ProductCard';
@@ -104,15 +104,18 @@ export function Storefront({ initialProducts = [], initialCategories = [] }) {
   }, [products, category, search, sortBy, wishlistIds]);
 
   const commitToBag = useCallback(
-    ({ product, size, color }) => {
+    ({ product, size, color, image }) => {
       haptic('light');
+      const resolvedImage = image || resolveColorImage(product, color);
       const key = `${product.id}__${size}__${color}`;
       setBag((prev) => {
         const existing = prev.find((i) => i.key === key);
         if (existing) {
-          return prev.map((i) => (i.key === key ? { ...i, qty: i.qty + 1 } : i));
+          return prev.map((i) =>
+            i.key === key ? { ...i, qty: i.qty + 1, image: resolvedImage } : i
+          );
         }
-        return [...prev, { key, product, size, color, qty: 1 }];
+        return [...prev, { key, product, size, color, image: resolvedImage, qty: 1 }];
       });
     },
     [haptic]

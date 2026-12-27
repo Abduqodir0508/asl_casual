@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { ShoppingBag, Check, Bookmark } from 'lucide-react';
-import { formatUZS, calcDiscountPercent, categoryLabel, t } from '@asl/shared';
+import { formatUZS, calcDiscountPercent, categoryLabel, resolveColorImage, t } from '@asl/shared';
 
 export function ProductCard({
   product,
@@ -18,13 +18,14 @@ export function ProductCard({
   const [color, setColor] = useState(product.colors?.[0]?.name || 'Classic');
   const [added, setAdded] = useState(false);
 
+  const activeImage = resolveColorImage(product, color);
   const discount = calcDiscountPercent(product.price_uzs, product.compare_price_uzs);
   const inStock = Number(product.stock) > 0;
 
   const handleAdd = (e) => {
     e?.stopPropagation();
     if (!inStock) return;
-    const ok = onAddToBag({ product, size, color });
+    const ok = onAddToBag({ product, size, color, image: activeImage });
     if (ok !== false) {
       setAdded(true);
       setTimeout(() => setAdded(false), 1200);
@@ -36,9 +37,9 @@ export function ProductCard({
       {/* Studio Image Slot + Bookmark + Terrapro Hover Slide-Up Panel (Desktop) */}
       <div className="relative aspect-[3/4] apparel-cutout-frame overflow-hidden p-1.5 sm:p-2 pt-8 sm:pt-9 pb-2 sm:pb-3">
         <img
-          src={product.images?.[0] || '/products/asl-wool-stone.jpg'}
-          alt={product.title}
-          className="w-full h-full object-contain object-center apparel-cutout-shadow group-hover:scale-[1.04] transition-transform duration-700"
+          src={activeImage}
+          alt={`${product.title} — ${color}`}
+          className="w-full h-full object-contain object-center apparel-cutout-shadow group-hover:scale-[1.04] transition-all duration-500"
         />
 
         {/* Top Bar: Discount badge (left) + Izbranniy / Bookmark (right) */}

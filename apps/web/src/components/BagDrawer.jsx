@@ -15,7 +15,7 @@ import {
   UserCheck,
   LogIn,
 } from 'lucide-react';
-import { formatUZS, BRAND, t } from '@asl/shared';
+import { formatUZS, resolveColorImage, BRAND, t } from '@asl/shared';
 import { useTelegram } from './TelegramProvider';
 import { useAuth } from './AuthProvider';
 import { ToshkentMapPicker } from './ToshkentMapPicker';
@@ -42,6 +42,7 @@ export function BagDrawer({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
   const [createdOrder, setCreatedOrder] = useState(null);
+  const [telegramStatus, setTelegramStatus] = useState(null);
 
   useEffect(() => {
     if (tgUser && !guestName) {
@@ -98,6 +99,7 @@ export function BagDrawer({
             title: i.product.title,
             size: i.size,
             color: i.color,
+            image: i.image || resolveColorImage(i.product, i.color),
             qty: i.qty,
           })),
         }),
@@ -108,6 +110,7 @@ export function BagDrawer({
 
       haptic('success');
       setCreatedOrder(data.order);
+      setTelegramStatus(data.telegram || null);
       setAddress('');
       setCoordinates(null);
       setNotes('');
@@ -198,10 +201,23 @@ export function BagDrawer({
                   <span>{formatUZS(createdOrder.total_uzs, lang)}</span>
                 </div>
               </div>
+              {telegramStatus && !telegramStatus.ok && (
+                <div className="w-full mb-4 px-3.5 py-2.5 rounded-xl bg-amber-950/35 border border-amber-800/50 text-[11px] text-amber-200 text-left space-y-1">
+                  <p className="font-semibold">
+                    {lang === 'ru'
+                      ? 'Заказ сохранён, но уведомление в Telegram не отправлено'
+                      : 'Buyurtma bazaga saqlandi, lekin Telegram’ga xabar yuborilmadi'}
+                  </p>
+                  {telegramStatus.reason && (
+                    <p className="opacity-80">{telegramStatus.reason}</p>
+                  )}
+                </div>
+              )}
               <button
                 type="button"
                 onClick={() => {
                   setCreatedOrder(null);
+                  setTelegramStatus(null);
                   onClose();
                 }}
                 className="px-7 py-3 rounded-xl bg-stone text-obsidian text-xs font-semibold uppercase tracking-[0.18em] hover:bg-offwhite transition-colors"
@@ -230,8 +246,8 @@ export function BagDrawer({
                   >
                     <div className="w-16 h-20 rounded-lg overflow-hidden bg-black shrink-0 border border-slateBorder/70">
                       <img
-                        src={item.product.images?.[0] || '/products/asl-wool-stone.jpg'}
-                        alt={item.product.title}
+                        src={item.image || resolveColorImage(item.product, item.color)}
+                        alt={`${item.product.title} — ${item.color}`}
                         className="w-full h-full object-contain"
                       />
                     </div>
