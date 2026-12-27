@@ -33,7 +33,9 @@ export async function GET(request) {
       return NextResponse.redirect(`${origin}/?auth_error=google_not_configured`, 302);
     }
 
-    const redirectUri = `${origin}/api/auth/google/callback`;
+    const redirectUri =
+      String(process.env.GOOGLE_REDIRECT_URI || '').trim() ||
+      `${origin}/api/auth/google/callback`;
     const state = crypto.randomBytes(16).toString('hex');
 
     const params = new URLSearchParams({

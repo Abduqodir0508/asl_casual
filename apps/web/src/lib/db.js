@@ -689,16 +689,45 @@ export async function upsertGoogleUser({ email, name, google_id, avatar }) {
   if (mode === 'mongodb') {
     const db = await getMongoDb();
     const col = db.collection('users');
-    const existing = await col.findOne({ $or: [{ email: cleanEmail }, { google_id: String(google_id || '') }] });
+    const orQuery = [{ email: cleanEmail }];
+    if (google_id) orQuery.push({ google_id: String(google_id) });
+
+    const existing = await col.findOne({ $or: orQuery });
     if (existing) {
       await col.updateOne(
         { id: existing.id },
-        { $set: { name: cleanName, email: cleanEmail, avatar: avatar || existing.avatar || null, provider: 'google' } }
+        {
+          $set: {
+            name: cleanName,
+            email: cleanEmail,
+            google_id: String(google_id || existing.google_id || ''),
+            avatar: avatar || existing.avatar || null,
+            provider: 'google',
+          },
+        }
       );
-      return sanitizeUser({ ...existing, name: cleanName, email: cleanEmail, avatar: avatar || existing.avatar || null });
+      return sanitizeUser({
+        ...existing,
+        name: cleanName,
+        email: cleanEmail,
+        avatar: avatar || existing.avatar || null,
+        provider: 'google',
+      });
     }
+
     const user = buildUser();
-    await col.insertOne({ ...user });
+    try {
+      await col.insertOne({ ...user });
+    } catch (err) {
+      // Auto-repair legacy non-sparse unique `phone_1` index if E11000 occurs on phone
+      if (err?.code === 11000 && String(err?.message || '').includes('phone_1')) {
+        await col.dropIndex('phone_1').catch(() => {});
+        await col.createIndex({ phone: 1 }, { unique: true, sparse: true }).catch(() => {});
+        await col.insertOne({ ...user });
+      } else {
+        throw err;
+      }
+    }
     const safe = sanitizeUser(user);
     broadcastEvent('user.created', safe);
     return safe;

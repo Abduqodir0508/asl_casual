@@ -64,14 +64,21 @@ export function AuthProvider({ children }) {
     }
 
     if (authErr) {
+      const detail = params.get('detail');
       const messages = {
         google_not_configured:
           'Google OAuth hali serverda sozlanmagan (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET kerak).',
         google_cancelled: 'Google orqali kirish bekor qilindi.',
         google_state_mismatch: 'Xavfsizlik tekshiruvi muvaffaqiyatsiz. Qayta urinib ko‘ring.',
+        google_token_exchange: `Google token almashinuvi xatosi${detail ? `: ${detail}` : ''}`,
+        google_profile_fetch: `Google profilini olishda xatolik${detail ? `: ${detail}` : ''}`,
+        google_db_upsert: `Bazaga saqlashda xatolik (MongoDB)${detail ? `: ${detail}` : ''}`,
         google_failed: 'Google orqali kirishda xatolik yuz berdi.',
       };
-      setExternalError(messages[authErr] || 'Kirishda xatolik yuz berdi.');
+      setExternalError(
+        messages[authErr] ||
+          `Google kirish xatosi (${authErr}${detail ? `: ${detail}` : ''})`
+      );
       window.history.replaceState({}, '', window.location.pathname);
     }
 
