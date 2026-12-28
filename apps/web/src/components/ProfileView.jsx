@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { formatUZS, BRAND } from '@asl/shared';
 import { ACMonogram } from './ACMonogram';
+import { ThemeToggle } from './ThemeToggle';
 import { useAuth } from './AuthProvider';
 
 const STEPS = [
@@ -117,16 +118,19 @@ export function ProfileView() {
             </div>
           </div>
 
-          {isAuthenticated && (
-            <button
-              type="button"
-              onClick={logout}
-              className="h-9 px-3.5 rounded-full bg-charcoal border border-slateBorder text-xs text-mist hover:text-red-300 flex items-center gap-1.5 transition-colors"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              <span>Chiqish</span>
-            </button>
-          )}
+          <div className="flex items-center gap-2">
+            <ThemeToggle />
+            {isAuthenticated && (
+              <button
+                type="button"
+                onClick={logout}
+                className="h-9 px-3.5 rounded-full bg-charcoal border border-slateBorder text-xs text-mist hover:text-red-500 flex items-center gap-1.5 transition-colors"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>Chiqish</span>
+              </button>
+            )}
+          </div>
         </div>
       </header>
 

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { ShoppingBag, Search, Phone, User, LogOut, Bookmark } from 'lucide-react';
 import { BRAND, resolveColorImage, t } from '@asl/shared';
 import { ACMonogram } from './ACMonogram';
+import { ThemeToggle } from './ThemeToggle';
 import { OuterwearCarousel } from './OuterwearCarousel';
 import { ProductCard } from './ProductCard';
 import { BagDrawer } from './BagDrawer';
@@ -231,6 +232,9 @@ export function Storefront({ initialProducts = [], initialCategories = [] }) {
           </nav>
 
           <div className="flex items-center gap-2 sm:gap-2.5">
+            {/* Dark / Cream Light Mode Toggle */}
+            <ThemeToggle />
+
             {/* UZ / RU Language Toggle */}
             <div className="inline-flex p-0.5 rounded-full bg-charcoal border border-slateBorder">
               {['uz', 'ru'].map((code) => (

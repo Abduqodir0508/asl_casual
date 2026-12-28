@@ -1,5 +1,6 @@
 import Script from 'next/script';
 import './globals.css';
+import { ThemeProvider } from '@/components/ThemeProvider';
 import { TelegramProvider } from '@/components/TelegramProvider';
 import { AuthProvider } from '@/components/AuthProvider';
 import { CookieBanner } from '@/components/CookieBanner';
@@ -10,12 +11,8 @@ export const metadata = {
   description:
     'Erkaklar uchun premium kurtkalar va klassik kundalik ustki kiyimlar. Xitoydan import. Buyurtma: +998 (94) 889-44-02.',
   icons: {
-    icon: [
-      { url: '/brand/ac-monogram.jpg', type: 'image/jpeg' },
-    ],
-    apple: [
-      { url: '/brand/ac-monogram.jpg', type: 'image/jpeg' },
-    ],
+    icon: [{ url: '/brand/ac-monogram.jpg', type: 'image/jpeg' }],
+    apple: [{ url: '/brand/ac-monogram.jpg', type: 'image/jpeg' }],
   },
 };
 
@@ -23,13 +20,17 @@ export const viewport = {
   width: 'device-width',
   initialScale: 1,
   maximumScale: 1,
-  themeColor: '#FFFFFF',
+  themeColor: '#F5EFE6',
 };
+
+// Runs synchronously before first paint to prevent theme flash (FOUC)
+const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('asl_casual_theme');if(t==='dark'){document.documentElement.classList.add('dark');}else{document.documentElement.classList.remove('dark');}}catch(e){}})();`;
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="uz">
+    <html lang="uz" suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link
@@ -43,12 +44,14 @@ export default function RootLayout({ children }) {
           strategy="beforeInteractive"
         />
         <ErrorBoundary>
-          <TelegramProvider>
-            <AuthProvider>
-              {children}
-              <CookieBanner />
-            </AuthProvider>
-          </TelegramProvider>
+          <ThemeProvider>
+            <TelegramProvider>
+              <AuthProvider>
+                {children}
+                <CookieBanner />
+              </AuthProvider>
+            </TelegramProvider>
+          </ThemeProvider>
         </ErrorBoundary>
       </body>
     </html>

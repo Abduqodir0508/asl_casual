@@ -54,7 +54,7 @@ export function ProductCard({
         {/* Top Bar: Discount badge (left) + Izbranniy / Bookmark (right) */}
         <div className="absolute top-2 left-2 right-2 sm:top-3 sm:left-3 sm:right-3 z-10 flex items-center justify-between gap-1.5">
             {discount > 0 ? (
-            <span className="px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-[#C5A059] text-white text-[9px] sm:text-[10px] font-bold uppercase tracking-[0.08em] tabular-nums shadow-sm">
+            <span className="px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-stone text-[#141312] text-[9px] sm:text-[10px] font-bold uppercase tracking-[0.08em] tabular-nums shadow-sm">
               {t(lang, 'saleBadge', { n: discount })}
             </span>
           ) : (
@@ -125,8 +125,8 @@ export function ProductCard({
                 onClick={() => setSize(sz)}
                 className={`min-w-[28px] sm:min-w-[36px] h-7 sm:h-8 px-1.5 sm:px-2 rounded-md sm:rounded-lg text-[10px] sm:text-[11px] font-semibold border transition-colors ${
                   size === sz
-                    ? 'bg-[#0E0E10] text-white border-[#0E0E10]'
-                    : 'bg-white text-[#3A3A40] border-[#E5E2DC] hover:border-[#C5A059] hover:text-[#0E0E10]'
+                    ? 'bg-ctaBg text-ctaText border-ctaBg'
+                    : 'bg-charcoal text-mist border-slateBorder hover:border-stone hover:text-offwhite'
                 }`}
               >
                 {sz}
@@ -138,7 +138,7 @@ export function ProductCard({
             type="button"
             disabled={!inStock}
             onClick={handleAdd}
-            className="min-h-[44px] px-3 w-full rounded-xl bg-[#0E0E10] text-white border border-[#0E0E10] hover:border-[#C5A059] hover:bg-[#1A1A1F] text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.08em] sm:tracking-[0.12em] flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+            className="min-h-[44px] px-3 w-full rounded-xl bg-ctaBg text-ctaText border border-ctaBg hover:border-stone text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.08em] sm:tracking-[0.12em] flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all disabled:opacity-40 disabled:cursor-not-allowed"
           >
             {added ? (
               <>

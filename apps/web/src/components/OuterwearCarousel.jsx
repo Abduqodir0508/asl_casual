@@ -253,14 +253,14 @@ export function OuterwearCarousel({
                 {/* Minimal editorial badges */}
                 <div className="absolute top-3.5 left-3.5 right-3.5 z-10 flex items-center justify-between gap-2 pointer-events-none">
                   {discount > 0 ? (
-                    <span className="px-2.5 py-1 rounded-full bg-[#C5A059] text-white text-[10px] font-bold tracking-[0.14em] uppercase tabular-nums shadow-sm">
+                    <span className="px-2.5 py-1 rounded-full bg-stone text-[#141312] text-[10px] font-bold tracking-[0.14em] uppercase tabular-nums shadow-sm">
                       {t(lang, 'saleBadge', { n: discount })}
                     </span>
                   ) : (
                     <span />
                   )}
                   {product.is_featured && (
-                    <span className="px-2.5 py-1 rounded-full bg-white/90 backdrop-blur border border-[#E5E2DC] text-[#0E0E10] text-[10px] font-semibold tracking-[0.14em] uppercase">
+                    <span className="px-2.5 py-1 rounded-full bg-charcoal/95 backdrop-blur border border-slateBorder text-offwhite text-[10px] font-semibold tracking-[0.14em] uppercase">
                       {t(lang, 'featuredBadge')}
                     </span>
                   )}

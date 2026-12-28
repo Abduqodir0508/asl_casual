@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { formatUZS, ORDER_STATUSES, BRAND, slugify } from '@asl/shared';
 import { ACMonogram } from './ACMonogram';
+import { ThemeToggle } from './ThemeToggle';
 
 const EMPTY_FORM = {
   title: '',
@@ -447,6 +448,7 @@ export function AdminPanel() {
           </div>
 
           <div className="flex items-center gap-2">
+            <ThemeToggle />
             <button
               type="button"
               onClick={loadData}

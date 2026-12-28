@@ -249,8 +249,8 @@ export function ToshkentMapPicker({
   return (
     <div className="space-y-2.5">
       <div className="space-y-2">
-        <label className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#0E0E10] flex items-center gap-1.5">
-          <MapPin className="w-3.5 h-3.5 text-[#C5A059]" />
+        <label className="text-[11px] font-semibold uppercase tracking-[0.14em] text-offwhite flex items-center gap-1.5">
+          <MapPin className="w-3.5 h-3.5 text-stone" />
           {lang === 'ru' ? 'Адрес доставки *' : 'Yetkazib berish manzili *'}
         </label>
 
@@ -259,7 +259,7 @@ export function ToshkentMapPicker({
           type="button"
           onClick={handleUseCurrentLocation}
           disabled={locating}
-          className="w-full min-h-[44px] px-4 rounded-xl bg-[#0E0E10] text-white border border-[#C5A059]/60 hover:border-[#C5A059] hover:bg-[#1E1E22] active:scale-[0.99] text-xs font-semibold flex items-center justify-center gap-2 transition-all shadow-sm disabled:opacity-60"
+          className="w-full min-h-[44px] px-4 rounded-xl bg-ctaBg text-ctaText border border-stone/60 hover:border-stone active:scale-[0.99] text-xs font-semibold flex items-center justify-center gap-2 transition-all shadow-sm disabled:opacity-60"
         >
           {locating ? (
             <>
@@ -342,8 +342,8 @@ export function ToshkentMapPicker({
         <div
           className={`flex items-start gap-2 text-[11px] px-3 py-2 rounded-lg border ${
             geoStatus === 'success'
-              ? 'bg-[rgba(197,160,89,0.12)] border-[#C5A059]/40 text-[#0E0E10]'
-              : 'bg-red-50 border-red-200 text-red-700'
+              ? 'bg-goldSoft border-stone/45 text-offwhite'
+              : 'bg-red-500/10 border-red-500/35 text-red-700 dark:text-red-300'
           }`}
         >
           {geoStatus === 'success' ? (

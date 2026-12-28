@@ -2,31 +2,64 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ============================================================================
+   LIGHT MODE (Default): Warm Editorial Cream — ZERO pure white (#FFFFFF)
+   ============================================================================ */
 :root {
   color-scheme: light;
   --font-serif: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
   --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-  --bg-obsidian: #FFFFFF;
-  --bg-charcoal: #F7F6F2;
-  --border-slate: #E5E2DC;
-  --text-mist: #3A3A40;
-  --text-meta: #6E6E75;
-  --text-offwhite: #0E0E10;
+  --bg-obsidian: #F5EFE6;
+  --bg-charcoal: #FAF6F0;
+  --bg-graphite: #EDE4D6;
+  --border-slate: #DDD2C2;
+  --text-offwhite: #141312;
+  --text-mist: #3B3834;
+  --text-meta: #6B655D;
   --accent-stone: #C5A059;
   --accent-stone-hover: #A8843E;
-  --accent-gold-soft: rgba(197, 160, 89, 0.12);
+  --accent-gold-soft: rgba(197, 160, 89, 0.14);
+  --cta-bg: #141312;
+  --cta-text: #FAF6F0;
+  --shadow-monolith: 0 24px 60px -18px rgba(20, 19, 18, 0.18);
+  --shadow-card: 0 10px 30px -12px rgba(20, 19, 18, 0.1);
+}
+
+/* ============================================================================
+   DARK MODE: Original Obsidian Black Luxury Palette
+   ============================================================================ */
+html.dark {
+  color-scheme: dark;
+  --bg-obsidian: #0B0C0E;
+  --bg-charcoal: #16181D;
+  --bg-graphite: #1E2128;
+  --border-slate: #262930;
+  --text-offwhite: #F4F5F6;
+  --text-mist: #D6D9DF;
+  --text-meta: #8E95A2;
+  --accent-stone: #C8B9A6;
+  --accent-stone-hover: #E0D3C3;
+  --accent-gold-soft: rgba(200, 185, 166, 0.14);
+  --cta-bg: #C8B9A6;
+  --cta-text: #0B0C0E;
+  --shadow-monolith: 0 32px 80px -20px rgba(0, 0, 0, 0.75);
+  --shadow-card: 0 20px 50px -15px rgba(0, 0, 0, 0.55);
 }
 
 html {
   scroll-behavior: smooth;
-  background-color: #FFFFFF;
+  background-color: var(--bg-obsidian);
 }
 
 body {
-  background-color: #FFFFFF;
-  color: #0E0E10;
-  background-image:
-    radial-gradient(ellipse 80% 45% at 50% -10%, rgba(197, 160, 89, 0.09), transparent 65%);
+  background-color: var(--bg-obsidian);
+  color: var(--text-offwhite);
+  background-image: radial-gradient(
+    ellipse 80% 45% at 50% -10%,
+    var(--accent-gold-soft),
+    transparent 65%
+  );
+  transition: background-color 220ms ease, color 220ms ease;
   min-height: 100vh;
 }
 
@@ -34,30 +67,30 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Editorial scrollbar */
+/* Theme-aware scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #F7F6F2;
+  background: var(--bg-charcoal);
 }
 ::-webkit-scrollbar-thumb {
-  background: #D5D0C6;
+  background: var(--border-slate);
   border-radius: 999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #C5A059;
+  background: var(--accent-stone);
 }
 
-/* Cutout-ready apparel framing for luxury light editorial cards */
+/* Cutout-ready apparel framing */
 .apparel-cutout-frame {
   position: relative;
   background: #0B0C0E;
 }
 
 .apparel-cutout-shadow {
-  filter: drop-shadow(0 18px 26px rgba(14, 14, 16, 0.14));
+  filter: drop-shadow(0 18px 26px rgba(20, 19, 18, 0.16));
 }
 
 .perspective-stage {
@@ -69,13 +102,18 @@ body {
   transform-style: preserve-3d;
 }
 
-/* Shimmer skeleton (light editorial) */
+/* Theme-aware skeleton shimmer */
 @keyframes skeletonShimmer {
   0% { background-position: -200% 0; }
   100% { background-position: 200% 0; }
 }
 .skeleton-lux {
-  background: linear-gradient(90deg, #F7F6F2 25%, #ECE8DF 50%, #F7F6F2 75%);
+  background: linear-gradient(
+    90deg,
+    var(--bg-charcoal) 25%,
+    var(--bg-graphite) 50%,
+    var(--bg-charcoal) 75%
+  );
   background-size: 200% 100%;
   animation: skeletonShimmer 1.6s ease-in-out infinite;
 }
@@ -86,28 +124,31 @@ body {
   }
 }
 
-/* Clean luxury light-editorial OpenStreetMap Leaflet styling (no API key needed) */
+/* Theme-aware OpenStreetMap Leaflet styling (no API key needed) */
 .asl-dark-map .leaflet-container {
-  background: #F7F6F2;
+  background: var(--bg-charcoal);
   font-family: inherit;
 }
 .asl-dark-map .leaflet-tile-pane {
-  filter: grayscale(18%) contrast(102%) brightness(100%);
+  filter: sepia(18%) contrast(98%) brightness(97%);
+}
+html.dark .asl-dark-map .leaflet-tile-pane {
+  filter: invert(100%) hue-rotate(180deg) brightness(90%) contrast(92%) saturate(70%);
 }
 .asl-dark-map .leaflet-control-zoom {
-  border: 1px solid #E5E2DC !important;
+  border: 1px solid var(--border-slate) !important;
   border-radius: 10px !important;
   overflow: hidden;
-  box-shadow: 0 6px 18px rgba(14, 14, 16, 0.12) !important;
+  box-shadow: 0 6px 18px rgba(20, 19, 18, 0.15) !important;
 }
 .asl-dark-map .leaflet-control-zoom a {
-  background: #FFFFFF !important;
-  color: #0E0E10 !important;
-  border-bottom: 1px solid #E5E2DC !important;
+  background: var(--bg-charcoal) !important;
+  color: var(--text-offwhite) !important;
+  border-bottom: 1px solid var(--border-slate) !important;
 }
 .asl-dark-map .leaflet-control-zoom a:hover {
-  background: #F7F6F2 !important;
-  color: #A8843E !important;
+  background: var(--bg-graphite) !important;
+  color: var(--accent-stone) !important;
 }
 .asl-dark-map .leaflet-control-zoom a:last-child {
   border-bottom: none !important;
