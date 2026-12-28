@@ -83,9 +83,12 @@ body {
   background: var(--accent-stone);
 }
 
-/* Cutout-ready apparel framing */
+/* Cutout-ready apparel framing — warm cream in Light mode, obsidian in Dark mode */
 .apparel-cutout-frame {
   position: relative;
+  background: #EDE4D6;
+}
+html.dark .apparel-cutout-frame {
   background: #0B0C0E;
 }
 

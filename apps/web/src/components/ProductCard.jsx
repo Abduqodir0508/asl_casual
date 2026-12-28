@@ -43,8 +43,8 @@ export function ProductCard({
           : 'border-slateBorder hover:border-stone/45'
       }`}
     >
-      {/* Pure Uncovered Studio Image — Uniform rounded corners, clean edge-to-edge */}
-      <div className="relative aspect-[3/4] w-full rounded-t-2xl overflow-hidden bg-obsidian">
+      {/* Studio Image Container — Cream in Light mode, Obsidian in Dark mode */}
+      <div className="relative aspect-[3/4] w-full rounded-t-2xl overflow-hidden bg-[#EDE4D6] dark:bg-[#0B0C0E] border-b border-slateBorder">
         <img
           src={activeImage}
           alt={product.title}
@@ -53,7 +53,7 @@ export function ProductCard({
 
         {/* Top Bar: Discount badge (left) + Izbranniy / Bookmark (right) */}
         <div className="absolute top-2 left-2 right-2 sm:top-3 sm:left-3 sm:right-3 z-10 flex items-center justify-between gap-1.5">
-            {discount > 0 ? (
+          {discount > 0 ? (
             <span className="px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-stone text-[#141312] text-[9px] sm:text-[10px] font-bold uppercase tracking-[0.08em] tabular-nums shadow-sm">
               {t(lang, 'saleBadge', { n: discount })}
             </span>
@@ -77,10 +77,10 @@ export function ProductCard({
                 ? 'В избранное'
                 : 'Sevimlilarga'
             }
-            className={`w-8 h-8 sm:w-9 sm:h-9 rounded-full backdrop-blur border flex items-center justify-center transition-all shrink-0 ${
+            className={`w-8 h-8 sm:w-9 sm:h-9 rounded-full backdrop-blur-md border flex items-center justify-center transition-all shrink-0 shadow-sm ${
               wishlisted
-                ? 'bg-stone text-obsidian border-stone scale-105'
-                : 'bg-obsidian/75 text-offwhite/85 border-slateBorder hover:border-stone/60 hover:text-stone'
+                ? 'bg-[#C5A059] text-[#141312] border-[#C5A059] scale-105'
+                : 'bg-[#FAF6F0]/90 text-[#141312] border-[#DDD2C2] hover:bg-[#FAF6F0] hover:border-[#C5A059] hover:text-[#A8843E] dark:bg-[#16181D]/90 dark:text-[#F4F5F6] dark:border-[#262930] dark:hover:border-[#C8B9A6] dark:hover:text-[#C8B9A6]'
             }`}
           >
             <Bookmark
@@ -94,7 +94,7 @@ export function ProductCard({
       {/* Clean Uniform Card Body (Desktop & Mobile) */}
       <div className="p-2.5 sm:p-4 flex-1 flex flex-col gap-2 sm:gap-3">
         <div>
-          <p className="text-[9px] sm:text-[10px] uppercase tracking-[0.16em] text-stone/85 mb-0.5 truncate">
+          <p className="text-[9px] sm:text-[10px] font-semibold uppercase tracking-[0.16em] text-[#A8843E] dark:text-[#C8B9A6] mb-0.5 truncate">
             {categoryLabel(product.category, lang)}
           </p>
           <h3 className="font-serif text-[15px] sm:text-xl text-offwhite leading-snug line-clamp-2 min-h-[2.2em] sm:min-h-0">
@@ -109,7 +109,7 @@ export function ProductCard({
           </span>
           {product.compare_price_uzs &&
             Number(product.compare_price_uzs) > Number(product.price_uzs) && (
-              <span className="text-[10px] sm:text-xs text-mist/40 line-through tabular-nums leading-tight">
+              <span className="text-[10px] sm:text-xs text-meta line-through tabular-nums leading-tight">
                 {formatUZS(product.compare_price_uzs, lang)}
               </span>
             )}

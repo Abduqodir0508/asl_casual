@@ -260,7 +260,7 @@ export function OuterwearCarousel({
                     <span />
                   )}
                   {product.is_featured && (
-                    <span className="px-2.5 py-1 rounded-full bg-charcoal/95 backdrop-blur border border-slateBorder text-offwhite text-[10px] font-semibold tracking-[0.14em] uppercase">
+                    <span className="px-2.5 py-1 rounded-full bg-[#FAF6F0]/90 dark:bg-[#16181D]/90 backdrop-blur border border-[#DDD2C2] dark:border-[#262930] text-[#141312] dark:text-[#F4F5F6] text-[10px] font-semibold tracking-[0.14em] uppercase">
                       {t(lang, 'featuredBadge')}
                     </span>
                   )}
