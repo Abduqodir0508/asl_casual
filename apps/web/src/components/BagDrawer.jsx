@@ -54,6 +54,39 @@ export function BagDrawer({
     }
   }, [tgUser, guestName]);
 
+  // Lock background body scroll cleanly when drawer is open (restores exact scrollY without jumping)
+  useEffect(() => {
+    if (!open) return;
+    const scrollY = window.scrollY;
+    const { body, documentElement } = document;
+    const prevOverflow = body.style.overflow;
+    const prevPosition = body.style.position;
+    const prevTop = body.style.top;
+    const prevLeft = body.style.left;
+    const prevRight = body.style.right;
+    const prevWidth = body.style.width;
+    const prevHtmlOverflow = documentElement.style.overflow;
+
+    body.style.overflow = 'hidden';
+    body.style.position = 'fixed';
+    body.style.top = `-${scrollY}px`;
+    body.style.left = '0';
+    body.style.right = '0';
+    body.style.width = '100%';
+    documentElement.style.overflow = 'hidden';
+
+    return () => {
+      body.style.overflow = prevOverflow;
+      body.style.position = prevPosition;
+      body.style.top = prevTop;
+      body.style.left = prevLeft;
+      body.style.right = prevRight;
+      body.style.width = prevWidth;
+      documentElement.style.overflow = prevHtmlOverflow;
+      window.scrollTo(0, scrollY);
+    };
+  }, [open]);
+
   const subtotal = items.reduce(
     (sum, item) => sum + Number(item.product.price_uzs) * item.qty,
     0
@@ -182,15 +215,19 @@ export function BagDrawer({
   const totalQty = items.reduce((s, i) => s + i.qty, 0);
 
   return (
-    <div className="fixed inset-x-0 top-0 bottom-[calc(64px+env(safe-area-inset-bottom))] md:inset-0 z-50 flex justify-end">
+    <div className="fixed inset-0 z-[70] flex justify-end overscroll-contain">
       <div
-        className="absolute inset-0 bg-black/70 backdrop-blur-sm"
-        onClick={onClose}
+        className="absolute inset-0 bg-black/65 backdrop-blur-sm"
+        onClick={() => {
+          setCreatedOrder(null);
+          setTelegramStatus(null);
+          onClose();
+        }}
       />
 
-      <aside className="relative z-10 w-full max-w-md bg-obsidian border-l border-slateBorder h-full flex flex-col shadow-monolith">
-        {/* Header */}
-        <div className="px-4 py-3.5 sm:px-6 sm:py-5 border-b border-slateBorder flex items-center justify-between gap-3">
+      <aside className="relative z-10 w-full max-w-md bg-obsidian border-l border-slateBorder h-[100dvh] max-h-[100dvh] flex flex-col overflow-hidden shadow-monolith">
+        {/* Fixed Header */}
+        <div className="shrink-0 px-4 py-3.5 sm:px-6 sm:py-5 border-b border-slateBorder bg-obsidian flex items-center justify-between gap-3">
           <div>
             <h2 className="font-serif text-2xl text-offwhite leading-tight">{t(lang, 'bag')}</h2>
             <p className="text-[11px] uppercase tracking-[0.14em] text-mist/55 tabular-nums">
@@ -222,8 +259,11 @@ export function BagDrawer({
           </div>
         </div>
 
-        {/* Body */}
-        <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5 space-y-5">
+        {/* Isolated Scrollable Body (iOS Safari / Telegram WebView safe) */}
+        <div
+          className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5 space-y-5"
+          style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-y' }}
+        >
           {createdOrder ? (
             <div className="h-full flex flex-col items-center justify-center text-center py-10">
               <div className="w-14 h-14 rounded-full bg-stone/15 border border-stone/40 flex items-center justify-center mb-5">
@@ -474,9 +514,9 @@ export function BagDrawer({
           )}
         </div>
 
-        {/* Footer — Always displays animated total so removing/emptying rolls smoothly to 0 */}
+        {/* Fixed Footer — Always anchored at bottom inside drawer */}
         {!createdOrder && (
-          <div className="p-4 sm:p-6 border-t border-slateBorder bg-charcoal/60 space-y-3">
+          <div className="shrink-0 px-4 pt-3.5 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:p-6 border-t border-slateBorder bg-charcoal space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-xs uppercase tracking-[0.18em] text-mist/60">
                 {t(lang, 'subtotal')}

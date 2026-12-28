@@ -499,26 +499,28 @@ export function Storefront({ initialProducts = [], initialCategories = [] }) {
         onClearBag={() => setBag([])}
       />
 
-      {/* Mobile-Only Fixed Bottom Navigation Bar (hidden on md+) */}
-      <MobileBottomNav
-        activeTab={bagOpen ? 'bag' : mobileTab}
-        bagCount={bagCount}
-        onSelectHome={() => {
-          setMobileTab('home');
-          setBagOpen(false);
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }}
-        onSelectCatalog={() => {
-          setMobileTab('catalog');
-          setBagOpen(false);
-          const el = document.getElementById('collection');
-          el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }}
-        onOpenBag={() => {
-          setMobileTab('bag');
-          setBagOpen(true);
-        }}
-      />
+      {/* Mobile-Only Fixed Bottom Navigation Bar (hidden on md+ and when cart drawer is open) */}
+      {!bagOpen && (
+        <MobileBottomNav
+          activeTab={mobileTab}
+          bagCount={bagCount}
+          onSelectHome={() => {
+            setMobileTab('home');
+            setBagOpen(false);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onSelectCatalog={() => {
+            setMobileTab('catalog');
+            setBagOpen(false);
+            const el = document.getElementById('collection');
+            el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }}
+          onOpenBag={() => {
+            setMobileTab('bag');
+            setBagOpen(true);
+          }}
+        />
+      )}
     </div>
   );
 }

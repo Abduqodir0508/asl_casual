@@ -63,6 +63,7 @@ export function ToshkentMapPicker({
   const geocodeAbortRef = useRef(null);
 
   const [mapReady, setMapReady] = useState(false);
+  const [mapInteractive, setMapInteractive] = useState(false);
   const [geocoding, setGeocoding] = useState(false);
   const [locating, setLocating] = useState(false);
   const [geoStatus, setGeoStatus] = useState(null); // null | 'success' | 'error'
@@ -144,10 +145,14 @@ export function ToshkentMapPicker({
       .then((L) => {
         if (cancelled || !mapContainerRef.current || mapRef.current) return;
 
+        const isTouch = Boolean(L.Browser.mobile || L.Browser.touch);
         const map = L.map(mapContainerRef.current, {
           center: [initLat, initLng],
           zoom: 12,
           zoomControl: true,
+          scrollWheelZoom: false,
+          dragging: !isTouch,
+          tap: false,
           attributionControl: false,
         });
 
@@ -246,6 +251,15 @@ export function ToshkentMapPicker({
     );
   };
 
+  const toggleMapPan = () => {
+    const next = !mapInteractive;
+    setMapInteractive(next);
+    if (mapRef.current) {
+      if (next) mapRef.current.dragging.enable();
+      else mapRef.current.dragging.disable();
+    }
+  };
+
   return (
     <div className="space-y-2.5">
       <div className="space-y-2">
@@ -315,9 +329,26 @@ export function ToshkentMapPicker({
         ))}
       </div>
 
-      {/* Always-Ready Dark Toshkent Map (Free OpenStreetMap tiles, no API key required) */}
-      <div className="asl-dark-map relative rounded-xl overflow-hidden border border-slateBorder bg-[#0D0F12]">
-        <div ref={mapContainerRef} className="w-full h-44 sm:h-48 z-0" />
+      {/* Always-Ready Toshkent Map (prevents vertical swipe hijack on mobile WebView) */}
+      <div className="asl-dark-map relative rounded-xl overflow-hidden border border-slateBorder bg-charcoal">
+        <div
+          ref={mapContainerRef}
+          className="w-full h-44 sm:h-48 z-0"
+          style={{ touchAction: mapInteractive ? 'none' : 'pan-y' }}
+        />
+        <button
+          type="button"
+          onClick={toggleMapPan}
+          className="md:hidden absolute top-2 right-2 z-[400] px-2.5 py-1 rounded-lg bg-charcoal/95 border border-slateBorder text-[10px] font-semibold text-offwhite shadow-sm"
+        >
+          {mapInteractive
+            ? lang === 'ru'
+              ? 'Готово'
+              : 'Tayyor'
+            : lang === 'ru'
+            ? 'Двигать карту'
+            : 'Xaritani surish'}
+        </button>
         {!mapReady && !geoMessage && (
           <div className="absolute inset-0 bg-charcoal/80 flex items-center justify-center text-xs text-mist/60 gap-2 pointer-events-none">
             <Loader2 className="w-4 h-4 animate-spin text-stone" />
