@@ -497,6 +497,7 @@ export async function listCategories() {
 export async function createCategory({ name, slug, name_ru }) {
   const cleanName = String(name || '').trim();
   const cleanSlug = slugify(slug || cleanName);
+  const nameLower = cleanName.toLowerCase();
   const category = {
     id: cleanSlug,
     slug: cleanSlug,
@@ -510,8 +511,13 @@ export async function createCategory({ name, slug, name_ru }) {
   if (mode === 'mongodb') {
     const db = await getMongoDb();
     const col = db.collection('categories');
-    const existing = await col.findOne({ slug: cleanSlug });
-    if (existing) throw new Error('Category slug already exists');
+    const all = await col.find({}).toArray();
+    const dup = all.find(
+      (c) =>
+        String(c.slug || '').toLowerCase() === cleanSlug ||
+        String(c.name || '').trim().toLowerCase() === nameLower
+    );
+    if (dup) throw new Error('Category already exists');
     await col.insertOne({ ...category });
     broadcastEvent('category.created', category);
     return category;
@@ -529,13 +535,63 @@ export async function createCategory({ name, slug, name_ru }) {
   }
 
   const db = await ensureLocalDb();
-  if (db.categories.some((c) => c.slug === cleanSlug)) {
-    throw new Error('Category slug already exists');
+  if (
+    db.categories.some(
+      (c) =>
+        String(c.slug || '').toLowerCase() === cleanSlug ||
+        String(c.name || '').trim().toLowerCase() === nameLower
+    )
+  ) {
+    throw new Error('Category already exists');
   }
   db.categories.push(category);
   await writeLocalDb(db);
   broadcastEvent('category.created', category);
   return category;
+}
+
+export async function updateCategory(idOrSlug, { name, name_ru }) {
+  const cleanName = String(name || '').trim();
+  if (!cleanName || cleanName.length < 2) {
+    throw new Error('Category name must be at least 2 characters');
+  }
+  const updates = {
+    name: cleanName,
+    name_ru: String(name_ru || cleanName).trim(),
+  };
+  const mode = getDbMode();
+
+  if (mode === 'mongodb') {
+    const db = await getMongoDb();
+    const result = await db.collection('categories').findOneAndUpdate(
+      { $or: [{ id: idOrSlug }, { slug: idOrSlug }] },
+      { $set: updates },
+      { returnDocument: 'after' }
+    );
+    const updated = cleanDoc(result);
+    if (updated) broadcastEvent('category.updated', updated);
+    return updated;
+  }
+
+  if (mode === 'supabase') {
+    const { data, error } = await getSupabaseAdmin()
+      .from('categories')
+      .update(updates)
+      .eq('slug', idOrSlug)
+      .select()
+      .maybeSingle();
+    if (error) throw error;
+    if (data) broadcastEvent('category.updated', data);
+    return data;
+  }
+
+  const db = await ensureLocalDb();
+  const idx = db.categories.findIndex((c) => c.id === idOrSlug || c.slug === idOrSlug);
+  if (idx === -1) return null;
+  db.categories[idx] = { ...db.categories[idx], ...updates };
+  await writeLocalDb(db);
+  broadcastEvent('category.updated', db.categories[idx]);
+  return db.categories[idx];
 }
 
 export async function deleteCategory(idOrSlug) {

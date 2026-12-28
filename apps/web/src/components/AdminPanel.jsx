@@ -60,10 +60,16 @@ export function AdminPanel() {
   const [uploadMeta, setUploadMeta] = useState(null);
   const fileInputRef = useRef(null);
 
-  // Category creation form
+  // Category creation / rename form
   const [catName, setCatName] = useState('');
   const [catSlug, setCatSlug] = useState('');
   const [catSaving, setCatSaving] = useState(false);
+  const [renamingSlug, setRenamingSlug] = useState(null);
+  const [renameValue, setRenameValue] = useState('');
+
+  // Inline "+ Yangi kategoriya" inside the Product Add/Edit modal
+  const [creatingInlineCat, setCreatingInlineCat] = useState(false);
+  const [inlineCatName, setInlineCatName] = useState('');
 
   const showNotice = (msg, tone = 'ok') => {
     setNotice({ msg, tone });
@@ -199,6 +205,12 @@ export function AdminPanel() {
           setCategories((prev) =>
             prev.some((c) => c.slug === msg.payload.slug) ? prev : [...prev, msg.payload]
           );
+        } else if (msg.type === 'category.updated' && msg.payload) {
+          setCategories((prev) =>
+            prev.map((c) =>
+              c.slug === msg.payload.slug || c.id === msg.payload.id ? msg.payload : c
+            )
+          );
         } else if (msg.type === 'category.deleted' && msg.payload) {
           setCategories((prev) =>
             prev.filter((c) => c.slug !== msg.payload.slug && c.id !== msg.payload.id)
@@ -218,6 +230,8 @@ export function AdminPanel() {
   const openCreate = () => {
     setEditingId(null);
     setUploadMeta(null);
+    setCreatingInlineCat(false);
+    setInlineCatName('');
     setForm({
       ...EMPTY_FORM,
       category: categories[0]?.slug || 'kurtka',
@@ -228,6 +242,8 @@ export function AdminPanel() {
   const openEdit = (p) => {
     setEditingId(p.id);
     setUploadMeta(null);
+    setCreatingInlineCat(false);
+    setInlineCatName('');
     setForm({
       title: p.title || '',
       category: p.category || categories[0]?.slug || 'kurtka',
@@ -278,13 +294,57 @@ export function AdminPanel() {
     }
   };
 
+  const createAndSelectInlineCategory = async (rawName) => {
+    const clean = String(rawName || '').trim();
+    if (!clean || clean.length < 2) {
+      throw new Error('Kategoriya nomi kamida 2 ta harf bo‘lsin');
+    }
+    const desiredSlug = slugify(clean);
+    const existing = categories.find(
+      (c) =>
+        String(c.name || '').trim().toLowerCase() === clean.toLowerCase() ||
+        String(c.slug || '').toLowerCase() === desiredSlug
+    );
+    if (existing) {
+      setForm((prev) => ({ ...prev, category: existing.slug }));
+      setCreatingInlineCat(false);
+      setInlineCatName('');
+      return existing.slug;
+    }
+
+    const res = await fetch('/api/categories', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-admin-key': adminKey,
+      },
+      body: JSON.stringify({ name: clean, slug: desiredSlug }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Kategoriya saqlanmadi');
+
+    setCategories((prev) =>
+      prev.some((c) => c.slug === data.category.slug) ? prev : [...prev, data.category]
+    );
+    setForm((prev) => ({ ...prev, category: data.category.slug }));
+    setCreatingInlineCat(false);
+    setInlineCatName('');
+    showNotice(`Kategoriya qo‘shildi: "${data.category.name}"`);
+    return data.category.slug;
+  };
+
   const handleSaveProduct = async (e) => {
     e.preventDefault();
     setSaving(true);
     try {
+      let selectedCategory = form.category;
+      if (creatingInlineCat && inlineCatName.trim()) {
+        selectedCategory = await createAndSelectInlineCategory(inlineCatName);
+      }
+
       const payload = {
         title: form.title,
-        category: form.category,
+        category: selectedCategory,
         description: form.description,
         price_uzs: Number(form.price_uzs),
         compare_price_uzs: form.compare_price_uzs ? Number(form.compare_price_uzs) : null,
@@ -378,8 +438,35 @@ export function AdminPanel() {
     }
   };
 
+  const handleRenameCategory = async (c) => {
+    const clean = renameValue.trim();
+    if (!clean || clean.length < 2) return;
+    try {
+      const res = await fetch(`/api/categories/${encodeURIComponent(c.slug || c.id)}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-admin-key': adminKey,
+        },
+        body: JSON.stringify({ name: clean }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Rename failed');
+      setRenamingSlug(null);
+      setRenameValue('');
+      showNotice(`Category renamed → "${data.category.name}"`);
+    } catch (err) {
+      showNotice(err.message, 'error');
+    }
+  };
+
   const handleDeleteCategory = async (c) => {
-    if (!confirm(`Delete category "${c.name}"?`)) return;
+    const usedCount = products.filter((p) => p.category === (c.slug || c.id)).length;
+    const warning =
+      usedCount > 0
+        ? `Diqqat: "${c.name}" kategoriyasida ${usedCount} ta mahsulot bor. Baribir o‘chirishni xohlaysizmi?`
+        : `"${c.name}" kategoriyasini o‘chirasizmi?`;
+    if (!confirm(warning)) return;
     try {
       const res = await fetch(`/api/categories/${encodeURIComponent(c.slug || c.id)}`, {
         method: 'DELETE',
@@ -647,25 +734,73 @@ export function AdminPanel() {
             </form>
 
             <div className="lg:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3 h-fit">
-              {categories.map((c) => (
-                <div
-                  key={c.slug || c.id}
-                  className="bg-charcoal border border-slateBorder rounded-2xl p-4 flex items-center justify-between gap-3"
-                >
-                  <div>
-                    <p className="font-serif text-xl text-offwhite">{c.name}</p>
-                    <p className="text-xs font-mono text-stone/85">{c.slug}</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteCategory(c)}
-                    className="h-9 w-9 rounded-lg bg-obsidian border border-slateBorder text-mist/60 hover:text-red-300 hover:border-red-900/60 flex items-center justify-center"
-                    aria-label="Delete category"
+              {categories.map((c) => {
+                const usedCount = products.filter((p) => p.category === (c.slug || c.id)).length;
+                const isRenaming = renamingSlug === (c.slug || c.id);
+                return (
+                  <div
+                    key={c.slug || c.id}
+                    className="bg-charcoal border border-slateBorder rounded-2xl p-4 flex items-center justify-between gap-3"
                   >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
-              ))}
+                    {isRenaming ? (
+                      <div className="flex-1 flex items-center gap-2 min-w-0">
+                        <input
+                          value={renameValue}
+                          onChange={(e) => setRenameValue(e.target.value)}
+                          className="flex-1 min-w-0 h-9 px-2.5 rounded-lg bg-obsidian border border-stone text-sm text-offwhite focus:outline-none"
+                          autoFocus
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleRenameCategory(c)}
+                          className="h-9 w-9 rounded-lg bg-stone text-obsidian flex items-center justify-center shrink-0"
+                          aria-label="Save name"
+                        >
+                          <Check className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setRenamingSlug(null)}
+                          className="h-9 w-9 rounded-lg bg-obsidian border border-slateBorder text-mist flex items-center justify-center shrink-0"
+                          aria-label="Cancel rename"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="min-w-0">
+                          <p className="font-serif text-xl text-offwhite truncate">{c.name}</p>
+                          <p className="text-[11px] font-mono text-stone/85 truncate">
+                            {c.slug} • {usedCount} ta
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRenamingSlug(c.slug || c.id);
+                              setRenameValue(c.name);
+                            }}
+                            className="h-9 w-9 rounded-lg bg-obsidian border border-slateBorder text-mist/70 hover:text-offwhite hover:border-stone/60 flex items-center justify-center"
+                            aria-label="Rename category"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteCategory(c)}
+                            className="h-9 w-9 rounded-lg bg-obsidian border border-slateBorder text-mist/60 hover:text-red-500 hover:border-red-500/40 flex items-center justify-center"
+                            aria-label="Delete category"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}
@@ -839,27 +974,61 @@ export function AdminPanel() {
                 className="w-full h-11 px-3.5 rounded-xl bg-obsidian border border-slateBorder text-sm text-offwhite focus:outline-none focus:border-stone"
               />
 
-              <div className="grid grid-cols-2 gap-3">
-                <select
-                  value={form.category}
-                  onChange={(e) => setForm({ ...form, category: e.target.value })}
-                  className="h-11 px-3 rounded-xl bg-obsidian border border-slateBorder text-sm text-offwhite focus:outline-none focus:border-stone"
-                >
-                  {categories.map((c) => (
-                    <option key={c.slug} value={c.slug}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  required
-                  type="number"
-                  min="0"
-                  placeholder="Stock"
-                  value={form.stock}
-                  onChange={(e) => setForm({ ...form, stock: e.target.value })}
-                  className="h-11 px-3.5 rounded-xl bg-obsidian border border-slateBorder text-sm text-offwhite tabular-nums focus:outline-none focus:border-stone"
-                />
+              <div className="space-y-2">
+                <div className="grid grid-cols-2 gap-3">
+                  <select
+                    value={creatingInlineCat ? '__new__' : form.category}
+                    onChange={(e) => {
+                      if (e.target.value === '__new__') {
+                        setCreatingInlineCat(true);
+                      } else {
+                        setCreatingInlineCat(false);
+                        setForm({ ...form, category: e.target.value });
+                      }
+                    }}
+                    className="h-11 px-3 rounded-xl bg-obsidian border border-slateBorder text-sm text-offwhite focus:outline-none focus:border-stone"
+                  >
+                    {categories.map((c) => (
+                      <option key={c.slug} value={c.slug}>
+                        {c.name}
+                      </option>
+                    ))}
+                    <option value="__new__">+ Yangi kategoriya</option>
+                  </select>
+                  <input
+                    required
+                    type="number"
+                    min="0"
+                    placeholder="Stock"
+                    value={form.stock}
+                    onChange={(e) => setForm({ ...form, stock: e.target.value })}
+                    className="h-11 px-3.5 rounded-xl bg-obsidian border border-slateBorder text-sm text-offwhite tabular-nums focus:outline-none focus:border-stone"
+                  />
+                </div>
+
+                {creatingInlineCat && (
+                  <div className="flex items-center gap-2 p-2.5 rounded-xl bg-obsidian border border-stone/45">
+                    <input
+                      type="text"
+                      value={inlineCatName}
+                      onChange={(e) => setInlineCatName(e.target.value)}
+                      placeholder="Yangi kategoriya (masalan: Puxovik)"
+                      className="flex-1 min-w-0 h-9 px-3 rounded-lg bg-charcoal border border-slateBorder text-sm text-offwhite focus:outline-none focus:border-stone"
+                      autoFocus
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        createAndSelectInlineCategory(inlineCatName).catch((err) =>
+                          showNotice(err.message, 'error')
+                        )
+                      }
+                      className="h-9 px-3.5 rounded-lg bg-ctaBg text-ctaText text-xs font-semibold shrink-0 hover:opacity-90"
+                    >
+                      Qo‘shish
+                    </button>
+                  </div>
+                )}
               </div>
 
               <div className="grid grid-cols-2 gap-3">

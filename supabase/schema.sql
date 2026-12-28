@@ -5,6 +5,15 @@
 
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
+-- 0. Categories Table (dynamic categories, no rigid CHECK/enum limit)
+CREATE TABLE IF NOT EXISTS public.categories (
+  id         TEXT PRIMARY KEY,
+  slug       TEXT NOT NULL UNIQUE,
+  name       TEXT NOT NULL,
+  name_ru    TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 -- 1. Products Table
 CREATE TABLE IF NOT EXISTS public.products (
   id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),

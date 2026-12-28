@@ -79,6 +79,12 @@ export function useRealtimeProducts(initialProducts = [], initialCategories = []
                   ? prev
                   : [...prev, msg.payload]
               );
+            } else if (msg.type === 'category.updated' && msg.payload) {
+              setCategories((prev) =>
+                prev.map((c) =>
+                  c.slug === msg.payload.slug || c.id === msg.payload.id ? msg.payload : c
+                )
+              );
             } else if (msg.type === 'category.deleted' && msg.payload) {
               setCategories((prev) =>
                 prev.filter((c) => c.slug !== msg.payload.slug && c.id !== msg.payload.id)
