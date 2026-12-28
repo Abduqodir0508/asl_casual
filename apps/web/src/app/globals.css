@@ -3,27 +3,30 @@
 @tailwind utilities;
 
 :root {
-  color-scheme: dark;
+  color-scheme: light;
   --font-serif: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
   --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-  --bg-obsidian: #0B0C0E;
-  --bg-charcoal: #16181D;
-  --border-slate: #262930;
-  --text-mist: #D6D9DF;
-  --text-offwhite: #F4F5F6;
-  --accent-stone: #C8B9A6;
+  --bg-obsidian: #FFFFFF;
+  --bg-charcoal: #F7F6F2;
+  --border-slate: #E5E2DC;
+  --text-mist: #3A3A40;
+  --text-meta: #6E6E75;
+  --text-offwhite: #0E0E10;
+  --accent-stone: #C5A059;
+  --accent-stone-hover: #A8843E;
+  --accent-gold-soft: rgba(197, 160, 89, 0.12);
 }
 
 html {
   scroll-behavior: smooth;
-  background-color: var(--bg-obsidian);
+  background-color: #FFFFFF;
 }
 
 body {
-  background-color: var(--bg-obsidian);
+  background-color: #FFFFFF;
+  color: #0E0E10;
   background-image:
-    radial-gradient(ellipse 80% 50% at 50% -10%, rgba(200, 185, 166, 0.07), transparent 65%),
-    radial-gradient(circle at 85% 20%, rgba(214, 217, 223, 0.03), transparent 40%);
+    radial-gradient(ellipse 80% 45% at 50% -10%, rgba(197, 160, 89, 0.09), transparent 65%);
   min-height: 100vh;
 }
 
@@ -31,32 +34,30 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Subtle luxury scrollbar */
+/* Editorial scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #0B0C0E;
+  background: #F7F6F2;
 }
 ::-webkit-scrollbar-thumb {
-  background: #262930;
+  background: #D5D0C6;
   border-radius: 999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #3A3F4B;
+  background: #C5A059;
 }
 
-/* Cutout-ready apparel pedestal framing */
+/* Cutout-ready apparel framing for luxury light editorial cards */
 .apparel-cutout-frame {
   position: relative;
-  background:
-    radial-gradient(ellipse 68% 58% at 50% 42%, rgba(214, 217, 223, 0.06) 0%, rgba(11, 12, 14, 0.98) 72%),
-    #07080A;
+  background: #0B0C0E;
 }
 
 .apparel-cutout-shadow {
-  filter: drop-shadow(0 24px 30px rgba(0, 0, 0, 0.85));
+  filter: drop-shadow(0 18px 26px rgba(14, 14, 16, 0.14));
 }
 
 .perspective-stage {
@@ -68,13 +69,13 @@ body {
   transform-style: preserve-3d;
 }
 
-/* Shimmer skeleton */
+/* Shimmer skeleton (light editorial) */
 @keyframes skeletonShimmer {
   0% { background-position: -200% 0; }
   100% { background-position: 200% 0; }
 }
 .skeleton-lux {
-  background: linear-gradient(90deg, #16181D 25%, #1E2128 50%, #16181D 75%);
+  background: linear-gradient(90deg, #F7F6F2 25%, #ECE8DF 50%, #F7F6F2 75%);
   background-size: 200% 100%;
   animation: skeletonShimmer 1.6s ease-in-out infinite;
 }
@@ -85,28 +86,28 @@ body {
   }
 }
 
-/* Dark luxury theme for free OpenStreetMap Leaflet tiles (no API key needed) */
+/* Clean luxury light-editorial OpenStreetMap Leaflet styling (no API key needed) */
 .asl-dark-map .leaflet-container {
-  background: #0D0F12;
+  background: #F7F6F2;
   font-family: inherit;
 }
 .asl-dark-map .leaflet-tile-pane {
-  filter: invert(100%) hue-rotate(180deg) brightness(90%) contrast(92%) saturate(70%);
+  filter: grayscale(18%) contrast(102%) brightness(100%);
 }
 .asl-dark-map .leaflet-control-zoom {
-  border: 1px solid #262930 !important;
+  border: 1px solid #E5E2DC !important;
   border-radius: 10px !important;
   overflow: hidden;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.55) !important;
+  box-shadow: 0 6px 18px rgba(14, 14, 16, 0.12) !important;
 }
 .asl-dark-map .leaflet-control-zoom a {
-  background: #16181D !important;
-  color: #F4F5F6 !important;
-  border-bottom: 1px solid #262930 !important;
+  background: #FFFFFF !important;
+  color: #0E0E10 !important;
+  border-bottom: 1px solid #E5E2DC !important;
 }
 .asl-dark-map .leaflet-control-zoom a:hover {
-  background: #1E2128 !important;
-  color: #C8B9A6 !important;
+  background: #F7F6F2 !important;
+  color: #A8843E !important;
 }
 .asl-dark-map .leaflet-control-zoom a:last-child {
   border-bottom: none !important;

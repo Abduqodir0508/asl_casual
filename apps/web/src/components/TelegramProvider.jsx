@@ -25,8 +25,8 @@ export function TelegramProvider({ children }) {
       try {
         wa.ready?.();
         wa.expand?.();
-        wa.setHeaderColor?.('#0B0C0E');
-        wa.setBackgroundColor?.('#0B0C0E');
+        wa.setHeaderColor?.('#FFFFFF');
+        wa.setBackgroundColor?.('#FFFFFF');
       } catch {
         // Ignore older Telegram client warnings
       }

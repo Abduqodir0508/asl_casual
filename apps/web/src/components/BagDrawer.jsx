@@ -15,7 +15,7 @@ import {
   UserCheck,
   LogIn,
 } from 'lucide-react';
-import { formatUZS, resolveColorImage, BRAND, t } from '@asl/shared';
+import { formatUZS, resolveColorImage, isValidUzPhone, BRAND, t } from '@asl/shared';
 import { useTelegram } from './TelegramProvider';
 import { useAuth } from './AuthProvider';
 import { ToshkentMapPicker } from './ToshkentMapPicker';
@@ -31,10 +31,12 @@ export function BagDrawer({
   onClearBag,
 }) {
   const { isMiniApp, tgUser, haptic } = useTelegram();
-  const { user, token, isAuthenticated, openAuthModal } = useAuth();
+  const { user, token, isAuthenticated, openAuthModal, updateUserPhone } = useAuth();
 
   const [guestName, setGuestName] = useState('');
   const [guestPhone, setGuestPhone] = useState('+998 ');
+  const [editingPhone, setEditingPhone] = useState(false);
+  const [phoneError, setPhoneError] = useState(null);
   const [address, setAddress] = useState('');
   const [coordinates, setCoordinates] = useState(null);
   const [notes, setNotes] = useState('');
@@ -68,6 +70,19 @@ export function BagDrawer({
 
     setError(null);
     setAddressError(null);
+    setPhoneError(null);
+
+    const hasSavedPhone = Boolean(user?.phone && user.phone.replace(/\D/g, '').length >= 9);
+    const effectivePhone = hasSavedPhone && !editingPhone ? user.phone : guestPhone.trim();
+    if (!isValidUzPhone(effectivePhone)) {
+      setPhoneError(
+        lang === 'ru'
+          ? 'Введите корректный номер телефона (+998...)'
+          : 'Iltimos, to‘g‘ri telefon raqam kiriting (+998...)'
+      );
+      haptic('error');
+      return;
+    }
 
     const trimmedAddress = address.trim();
     if (!trimmedAddress || trimmedAddress.length < 5) {
@@ -99,7 +114,7 @@ export function BagDrawer({
         body: JSON.stringify({
           source: isMiniApp ? 'miniapp' : 'web',
           customer_name: user?.name || guestName,
-          phone: user?.phone || guestPhone,
+          phone: effectivePhone,
           address: trimmedAddress,
           coordinates,
           notes,
@@ -120,6 +135,10 @@ export function BagDrawer({
       if (!res.ok) throw new Error(data.error || 'Order failed');
 
       haptic('success');
+      if (effectivePhone && effectivePhone !== user?.phone) {
+        updateUserPhone?.(effectivePhone);
+      }
+      setEditingPhone(false);
       setCreatedOrder(data.order);
       setTelegramStatus(data.telegram || null);
       setAddress('');
@@ -348,23 +367,63 @@ export function BagDrawer({
                   </p>
                 </div>
 
-                {/* Logged-in Profile Badge (NO Name / Phone inputs when authenticated!) */}
+                {/* Logged-in Profile Badge + One-Time Google Phone Input */}
                 {isAuthenticated && user ? (
-                  <div className="bg-charcoal border border-stone/35 rounded-xl p-3.5 flex items-start gap-3">
-                    <div className="w-9 h-9 rounded-lg bg-stone/15 border border-stone/35 flex items-center justify-center shrink-0">
-                      <UserCheck className="w-4 h-4 text-stone" />
+                  <div className="bg-charcoal border border-[#C5A059]/45 rounded-xl p-3.5 space-y-3">
+                    <div className="flex items-start gap-3">
+                      <div className="w-9 h-9 rounded-lg bg-[rgba(197,160,89,0.14)] border border-[#C5A059]/40 flex items-center justify-center shrink-0">
+                        <UserCheck className="w-4 h-4 text-[#A8843E]" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-semibold text-[#0E0E10] truncate">
+                          {user.name}
+                        </p>
+                        {user.phone && !editingPhone ? (
+                          <div className="flex items-center justify-between gap-2 mt-0.5">
+                            <p className="text-xs font-medium text-[#A8843E] tabular-nums">
+                              {user.phone}
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setGuestPhone(user.phone);
+                                setEditingPhone(true);
+                              }}
+                              className="text-[10px] font-semibold underline text-[#3A3A40] hover:text-[#0E0E10] shrink-0"
+                            >
+                              {lang === 'ru' ? 'Изменить' : "O'zgartirish"}
+                            </button>
+                          </div>
+                        ) : (
+                          <p className="text-[10px] text-[#6E6E75] mt-0.5">
+                            {lang === 'ru'
+                              ? 'Введите телефон один раз — сохраним в профиль'
+                              : 'Telefon raqamingizni 1 marta kiriting — profilga saqlanadi'}
+                          </p>
+                        )}
+                      </div>
                     </div>
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium text-offwhite truncate">
-                        {user.name}
-                      </p>
-                      <p className="text-xs text-stone tabular-nums">
-                        {user.phone}
-                      </p>
-                      <p className="text-[10px] text-mist/50 mt-0.5">
-                        {t(lang, 'profileAutoFilled')}
-                      </p>
-                    </div>
+
+                    {(!user.phone || editingPhone) && (
+                      <div className="space-y-1.5">
+                        <input
+                          required
+                          type="tel"
+                          value={guestPhone}
+                          onChange={(e) => {
+                            setGuestPhone(e.target.value);
+                            if (phoneError) setPhoneError(null);
+                          }}
+                          placeholder="+998 90 123 45 67"
+                          className={`w-full h-11 px-3.5 rounded-xl bg-white border text-sm text-[#0E0E10] tabular-nums placeholder:text-[#6E6E75]/60 focus:outline-none focus:border-[#C5A059] ${
+                            phoneError ? 'border-red-500' : 'border-[#E5E2DC]'
+                          }`}
+                        />
+                        {phoneError && (
+                          <p className="text-[11px] text-red-700">{phoneError}</p>
+                        )}
+                      </div>
+                    )}
                   </div>
                 ) : (
                   <button
@@ -453,7 +512,7 @@ export function BagDrawer({
                   type="submit"
                   form="asl-checkout-form"
                   disabled={submitting || !consent}
-                  className="w-full min-h-[48px] rounded-xl bg-stone text-obsidian text-xs font-bold uppercase tracking-[0.16em] hover:bg-offwhite transition-colors disabled:opacity-50"
+                  className="w-full min-h-[48px] rounded-xl bg-[#0E0E10] text-white border border-[#0E0E10] hover:border-[#C5A059] hover:bg-[#1A1A1F] text-xs font-bold uppercase tracking-[0.16em] transition-all disabled:opacity-50"
                 >
                   {submitting ? '...' : t(lang, 'placeOrder')}
                 </button>

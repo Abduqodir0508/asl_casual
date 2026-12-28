@@ -253,14 +253,14 @@ export function OuterwearCarousel({
                 {/* Minimal editorial badges */}
                 <div className="absolute top-3.5 left-3.5 right-3.5 z-10 flex items-center justify-between gap-2 pointer-events-none">
                   {discount > 0 ? (
-                    <span className="px-2.5 py-1 rounded-full bg-stone text-obsidian text-[10px] font-bold tracking-[0.14em] uppercase tabular-nums">
+                    <span className="px-2.5 py-1 rounded-full bg-[#C5A059] text-white text-[10px] font-bold tracking-[0.14em] uppercase tabular-nums shadow-sm">
                       {t(lang, 'saleBadge', { n: discount })}
                     </span>
                   ) : (
                     <span />
                   )}
                   {product.is_featured && (
-                    <span className="px-2.5 py-1 rounded-full bg-obsidian/80 backdrop-blur border border-slateBorder text-mist text-[10px] font-medium tracking-[0.14em] uppercase">
+                    <span className="px-2.5 py-1 rounded-full bg-white/90 backdrop-blur border border-[#E5E2DC] text-[#0E0E10] text-[10px] font-semibold tracking-[0.14em] uppercase">
                       {t(lang, 'featuredBadge')}
                     </span>
                   )}
@@ -276,12 +276,12 @@ export function OuterwearCarousel({
                       isCenter ? 'scale-[1.03]' : 'scale-100'
                     }`}
                   />
-                  <div className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-obsidian via-obsidian/55 to-transparent pointer-events-none" />
+                  <div className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-black/85 via-black/45 to-transparent pointer-events-none" />
                   <div className="absolute inset-x-3 bottom-2.5 sm:inset-x-4 sm:bottom-4 pointer-events-none">
-                    <p className="text-[8px] sm:text-[10px] uppercase tracking-[0.2em] text-stone/90 truncate">
+                    <p className="text-[8px] sm:text-[10px] uppercase tracking-[0.2em] text-[#DFC48C] truncate">
                       {categoryLabel(product.category, lang)}
                     </p>
-                    <h3 className="font-serif text-sm sm:text-2xl text-offwhite leading-tight line-clamp-1">
+                    <h3 className="font-serif text-sm sm:text-2xl text-white leading-tight line-clamp-1">
                       {product.title}
                     </h3>
                   </div>

@@ -174,7 +174,7 @@ export function AuthModal({
           <button
             type="submit"
             disabled={loading}
-            className="w-full min-h-[46px] rounded-xl bg-stone text-obsidian text-xs font-bold uppercase tracking-[0.18em] hover:bg-offwhite transition-colors disabled:opacity-50"
+            className="w-full min-h-[46px] rounded-xl bg-[#0E0E10] text-white border border-[#0E0E10] hover:border-[#C5A059] hover:bg-[#1A1A1F] text-xs font-bold uppercase tracking-[0.18em] transition-all disabled:opacity-50"
           >
             {loading ? '...' : mode === 'login' ? 'Kirish' : 'Hisob yaratish'}
           </button>
@@ -189,7 +189,7 @@ export function AuthModal({
           {/* Real Google OAuth 2.0 Sign-In */}
           <a
             href="/api/auth/google"
-            className="w-full min-h-[46px] rounded-xl bg-offwhite text-obsidian text-xs font-semibold flex items-center justify-center gap-2.5 hover:bg-white transition-colors"
+            className="w-full min-h-[46px] rounded-xl bg-white border border-[#E5E2DC] text-[#0E0E10] text-xs font-semibold flex items-center justify-center gap-2.5 hover:border-[#C5A059] hover:bg-[#F7F6F2] transition-colors shadow-sm"
           >
             <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
               <path

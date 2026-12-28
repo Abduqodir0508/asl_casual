@@ -761,6 +761,52 @@ export async function upsertGoogleUser({ email, name, google_id, avatar }) {
   return safe;
 }
 
+export async function updateUserPhone(userId, phone) {
+  if (!userId) return null;
+  const normalized = normalizePhone(phone);
+  const digits = normalized.replace(/\D/g, '');
+  const canonicalPhone =
+    digits.length === 9
+      ? `+998${digits}`
+      : digits.length === 12 && digits.startsWith('998')
+      ? `+${digits}`
+      : normalized;
+  if (!canonicalPhone) return null;
+
+  const mode = getDbMode();
+
+  if (mode === 'mongodb') {
+    const db = await getMongoDb();
+    const col = db.collection('users');
+    const existing = await col.findOne({ id: userId });
+    if (!existing) return null;
+    try {
+      await col.updateOne({ id: userId }, { $set: { phone: canonicalPhone } });
+      return sanitizeUser({ ...existing, phone: canonicalPhone });
+    } catch {
+      return sanitizeUser(existing);
+    }
+  }
+
+  if (mode === 'supabase') {
+    const { data, error } = await getSupabaseAdmin()
+      .from('users')
+      .update({ phone: canonicalPhone })
+      .eq('id', userId)
+      .select()
+      .maybeSingle();
+    if (error) return null;
+    return sanitizeUser(data);
+  }
+
+  const db = await ensureLocalDb();
+  const idx = db.users.findIndex((u) => u.id === userId);
+  if (idx === -1) return null;
+  db.users[idx] = { ...db.users[idx], phone: canonicalPhone };
+  await writeLocalDb(db);
+  return sanitizeUser(db.users[idx]);
+}
+
 export async function listUsers() {
   const mode = getDbMode();
 
@@ -870,9 +916,11 @@ export async function createOrder(orderData) {
     });
   }
 
-  // Auto-link order to existing user account by phone so profile always shows it
+  // Auto-link order to existing user account by phone AND save phone on Google profile once
   let resolvedUserId = orderData.user_id || null;
-  if (!resolvedUserId && orderData.phone) {
+  if (resolvedUserId && orderData.phone) {
+    await updateUserPhone(resolvedUserId, orderData.phone).catch(() => {});
+  } else if (!resolvedUserId && orderData.phone) {
     const matchedUser = await findUserByPhone(orderData.phone).catch(() => null);
     if (matchedUser?.id) resolvedUserId = matchedUser.id;
   }

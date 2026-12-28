@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, useCallback } from 'react';
-import { MapPin, Navigation, Loader2 } from 'lucide-react';
+import { MapPin, Navigation, Loader2, CheckCircle2, AlertCircle } from 'lucide-react';
 
 const TOSHKENT_CENTER = { lat: 41.311081, lng: 69.279737 };
 
@@ -65,6 +65,7 @@ export function ToshkentMapPicker({
   const [mapReady, setMapReady] = useState(false);
   const [geocoding, setGeocoding] = useState(false);
   const [locating, setLocating] = useState(false);
+  const [geoStatus, setGeoStatus] = useState(null); // null | 'success' | 'error'
   const [geoMessage, setGeoMessage] = useState(null);
 
   const reverseGeocode = useCallback(
@@ -209,53 +210,73 @@ export function ToshkentMapPicker({
 
   const handleUseCurrentLocation = () => {
     if (!navigator.geolocation) {
+      setGeoStatus('error');
       setGeoMessage(
         lang === 'ru'
-          ? 'Геолокация не поддерживается браузером.'
-          : 'Brauzeringiz joylashuvni qo‘llab-quvvatlamaydi.'
+          ? 'Геолокация не поддерживается. Откройте в Safari/Chrome или выберите район ниже.'
+          : 'Geolokatsiya qo‘llab-quvvatlanmaydi. Safari/Chrome da oching yoki quyidan tuman tanlang.'
       );
       return;
     }
 
     setLocating(true);
+    setGeoStatus(null);
     setGeoMessage(null);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         setLocating(false);
+        setGeoStatus('success');
+        setGeoMessage(
+          lang === 'ru'
+            ? 'Текущее местоположение определено и добавлено.'
+            : 'Hozirgi joylashuvingiz aniqlandi va manzilga yozildi.'
+        );
         updatePin(pos.coords.latitude, pos.coords.longitude);
       },
       () => {
         setLocating(false);
+        setGeoStatus('error');
         setGeoMessage(
           lang === 'ru'
-            ? 'Разрешите доступ к геолокации или выберите точку на карте.'
-            : 'Joylashuvga ruxsat bering yoki xaritadan nuqta tanlang.'
+            ? 'Не удалось получить геолокацию. Если вы открыли сайт через Instagram/Telegram, разрешите доступ к геопозиции в настройках или выберите точку на карте.'
+            : 'Joylashuvni aniqlab bo‘lmadi. Agar saytni Instagram/Telegram ichida ochgan bo‘lsangiz, geolokatsiyaga ruxsat bering yoki xaritadan nuqta tanlang.'
         );
       },
-      { enableHighAccuracy: true, timeout: 8000 }
+      { enableHighAccuracy: true, timeout: 9000 }
     );
   };
 
   return (
     <div className="space-y-2.5">
-      <div className="flex items-center justify-between gap-2">
-        <label className="text-[11px] font-semibold uppercase tracking-[0.14em] text-offwhite flex items-center gap-1.5">
-          <MapPin className="w-3.5 h-3.5 text-stone" />
+      <div className="space-y-2">
+        <label className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#0E0E10] flex items-center gap-1.5">
+          <MapPin className="w-3.5 h-3.5 text-[#C5A059]" />
           {lang === 'ru' ? 'Адрес доставки *' : 'Yetkazib berish manzili *'}
         </label>
 
+        {/* Prominent, high-contrast "Hozirgi joylashuv" button */}
         <button
           type="button"
           onClick={handleUseCurrentLocation}
           disabled={locating}
-          className="h-7 px-2.5 rounded-lg bg-charcoal border border-slateBorder text-[10px] text-stone hover:border-stone/60 flex items-center gap-1 transition-colors disabled:opacity-50"
+          className="w-full min-h-[44px] px-4 rounded-xl bg-[#0E0E10] text-white border border-[#C5A059]/60 hover:border-[#C5A059] hover:bg-[#1E1E22] active:scale-[0.99] text-xs font-semibold flex items-center justify-center gap-2 transition-all shadow-sm disabled:opacity-60"
         >
           {locating ? (
-            <Loader2 className="w-3 h-3 animate-spin" />
+            <>
+              <Loader2 className="w-4 h-4 text-[#C5A059] animate-spin shrink-0" />
+              <span>{lang === 'ru' ? 'Определяем местоположение...' : 'Joylashuv aniqlanmoqda...'}</span>
+            </>
+          ) : geoStatus === 'success' ? (
+            <>
+              <CheckCircle2 className="w-4 h-4 text-[#C5A059] shrink-0" />
+              <span>{lang === 'ru' ? 'Местоположение обновить' : 'Joylashuv aniqlandi (yangilash)'}</span>
+            </>
           ) : (
-            <Navigation className="w-3 h-3" />
+            <>
+              <Navigation className="w-4 h-4 text-[#C5A059] shrink-0" />
+              <span>{lang === 'ru' ? 'Определить текущее местоположение' : 'Hozirgi joylashuvni aniqlash'}</span>
+            </>
           )}
-          <span>{lang === 'ru' ? 'Моё местоположение' : 'Hozirgi joylashuv'}</span>
         </button>
       </div>
 
@@ -317,7 +338,22 @@ export function ToshkentMapPicker({
         </div>
       </div>
 
-      {geoMessage && <p className="text-[11px] text-mist/55">{geoMessage}</p>}
+      {geoMessage && (
+        <div
+          className={`flex items-start gap-2 text-[11px] px-3 py-2 rounded-lg border ${
+            geoStatus === 'success'
+              ? 'bg-[rgba(197,160,89,0.12)] border-[#C5A059]/40 text-[#0E0E10]'
+              : 'bg-red-50 border-red-200 text-red-700'
+          }`}
+        >
+          {geoStatus === 'success' ? (
+            <CheckCircle2 className="w-3.5 h-3.5 text-[#A8843E] shrink-0 mt-0.5" />
+          ) : (
+            <AlertCircle className="w-3.5 h-3.5 text-red-600 shrink-0 mt-0.5" />
+          )}
+          <span>{geoMessage}</span>
+        </div>
+      )}
       {error && (
         <p className="text-xs text-red-300 bg-red-950/40 border border-red-900/50 rounded-lg px-3 py-1.5">
           {error}

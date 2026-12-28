@@ -11,6 +11,7 @@ const AuthContext = createContext({
   isAuthenticated: false,
   openAuthModal: () => {},
   closeAuthModal: () => {},
+  updateUserPhone: () => {},
   logout: () => {},
 });
 
@@ -136,6 +137,24 @@ export function AuthProvider({ children }) {
     [pendingAction, persistAuth]
   );
 
+  const updateUserPhoneLocal = useCallback((nextPhone) => {
+    setUser((prev) => {
+      if (!prev) return prev;
+      const updated = { ...prev, phone: nextPhone };
+      try {
+        const raw = localStorage.getItem(AUTH_STORAGE_KEY);
+        const parsed = raw ? JSON.parse(raw) : {};
+        localStorage.setItem(
+          AUTH_STORAGE_KEY,
+          JSON.stringify({ ...parsed, user: updated })
+        );
+      } catch {
+        // Ignore storage errors
+      }
+      return updated;
+    });
+  }, []);
+
   const logout = useCallback(() => {
     setUser(null);
     setToken(null);
@@ -159,6 +178,7 @@ export function AuthProvider({ children }) {
         isAuthenticated: Boolean(user && token),
         openAuthModal,
         closeAuthModal,
+        updateUserPhone: updateUserPhoneLocal,
         logout,
       }}
     >

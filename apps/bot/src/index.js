@@ -73,21 +73,21 @@ const storeButton = (label = '🛍 Do‘konni ochish') =>
 
 // Role-based INLINE keyboard (never shows Admin Panel to regular users)
 const mainInlineKeyboard = (ctx) => {
-  const rows = [
+  const buttons = [
     [storeButton('🛍 Do‘konni ochish')],
     [
       Markup.button.callback('🧥 Kolleksiya', 'cmd_catalog'),
       Markup.button.callback('📦 Buyurtmalarim', 'cmd_orders'),
     ],
     [
-      Markup.button.url('📞 Aloqa', `tel:${BRAND.phoneRaw}`),
+      Markup.button.url('📞 Admin bilan aloqa', `tel:${BRAND.phoneRaw}`),
       Markup.button.url('📸 Instagram', BRAND.instagramUrl),
     ],
   ];
   if (isAdmin(ctx)) {
-    rows.push([Markup.button.callback('🔐 Admin Panel', 'cmd_admin')]);
+    buttons.push([Markup.button.callback('🔐 Admin Panel', 'cmd_admin')]);
   }
-  return Markup.inlineKeyboard(rows);
+  return Markup.inlineKeyboard(buttons);
 };
 
 // Role-based PERSISTENT reply keyboard (never shows Admin Panel to regular users)
