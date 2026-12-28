@@ -145,6 +145,21 @@ export function validateOrderInput(input) {
   }
   if (items.length === 0) errors.push('Order must contain at least one item');
 
+  const paymentMethod = String(input.paymentMethod || 'card_transfer').trim();
+  const receiptUrl = String(input.receiptUrl || '').trim();
+
+  if (source !== 'bot') {
+    if (paymentMethod !== 'card_transfer') {
+      errors.push('Only card transfer payment is accepted');
+    }
+    if (
+      !receiptUrl ||
+      !(receiptUrl.startsWith('https://') || receiptUrl.startsWith('http://') || receiptUrl.startsWith('data:image/'))
+    ) {
+      errors.push('To‘lov cheki rasmi yuklanishi shart');
+    }
+  }
+
   let coordinates = null;
   if (input.coordinates && typeof input.coordinates === 'object') {
     const lat = Number(input.coordinates.lat);
@@ -170,6 +185,10 @@ export function validateOrderInput(input) {
       coordinates,
       notes,
       items,
+      paymentMethod: 'card_transfer',
+      paymentStatus: 'pending_review',
+      orderStatus: 'new',
+      receiptUrl: receiptUrl || null,
       status: ORDER_STATUSES.includes(input.status) ? input.status : 'new',
     },
   };

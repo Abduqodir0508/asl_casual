@@ -826,6 +826,21 @@ export function AdminPanel() {
                       <span className="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full bg-obsidian border border-slateBorder text-mist/70">
                         {o.source}
                       </span>
+                      <span
+                        className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
+                          o.paymentStatus === 'paid'
+                            ? 'bg-emerald-500/12 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                            : o.paymentStatus === 'rejected'
+                            ? 'bg-red-500/12 border-red-500/40 text-red-700 dark:text-red-300'
+                            : 'bg-goldSoft border-stone/45 text-stoneDark dark:text-stone'
+                        }`}
+                      >
+                        {o.paymentStatus === 'paid'
+                          ? 'To‘langan'
+                          : o.paymentStatus === 'rejected'
+                          ? 'Rad etilgan'
+                          : 'Chek kutilmoqda'}
+                      </span>
                       <span className="text-[11px] text-mist/45">
                         {new Date(o.created_at).toLocaleString()}
                       </span>

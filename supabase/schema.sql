@@ -63,6 +63,9 @@ CREATE TABLE IF NOT EXISTS public.orders (
   notes           TEXT DEFAULT '',
   items_json      JSONB NOT NULL DEFAULT '[]'::JSONB,
   total_uzs       INTEGER NOT NULL CHECK (total_uzs >= 0),
+  payment_method  TEXT NOT NULL DEFAULT 'card_transfer' CHECK (payment_method = 'card_transfer'),
+  payment_status  TEXT NOT NULL DEFAULT 'pending_review' CHECK (payment_status IN ('pending_review', 'paid', 'rejected')),
+  receipt_url     TEXT,
   status          TEXT NOT NULL DEFAULT 'new'
                   CHECK (status IN ('new', 'confirmed', 'shipped', 'delivered', 'cancelled')),
   created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()

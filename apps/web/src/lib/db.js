@@ -994,6 +994,10 @@ export async function createOrder(orderData) {
     notes: orderData.notes || '',
     items_json: normalizedItems,
     total_uzs: totalUzs,
+    paymentMethod: 'card_transfer',
+    paymentStatus: 'pending_review',
+    orderStatus: 'new',
+    receiptUrl: orderData.receiptUrl || null,
     status: 'new',
     created_at: now,
   };
@@ -1047,7 +1051,7 @@ export async function updateOrderStatus(orderId, status) {
     const db = await getMongoDb();
     const result = await db.collection('orders').findOneAndUpdate(
       { id: orderId },
-      { $set: { status } },
+      { $set: { status, orderStatus: status } },
       { returnDocument: 'after' }
     );
     const updated = cleanDoc(result);
@@ -1071,7 +1075,50 @@ export async function updateOrderStatus(orderId, status) {
   const idx = db.orders.findIndex((o) => o.id === orderId);
   if (idx === -1) return null;
 
-  db.orders[idx] = { ...db.orders[idx], status };
+  db.orders[idx] = { ...db.orders[idx], status, orderStatus: status };
+  await writeLocalDb(db);
+  broadcastEvent('order.updated', db.orders[idx]);
+  return db.orders[idx];
+}
+
+export async function updateOrderPayment(orderId, { paymentStatus, status }) {
+  const mode = getDbMode();
+  const updates = {
+    paymentStatus,
+    ...(status ? { status, orderStatus: status } : {}),
+  };
+
+  if (mode === 'mongodb') {
+    const db = await getMongoDb();
+    const result = await db.collection('orders').findOneAndUpdate(
+      { id: orderId },
+      { $set: updates },
+      { returnDocument: 'after' }
+    );
+    const updated = cleanDoc(result);
+    if (updated) broadcastEvent('order.updated', updated);
+    return updated;
+  }
+
+  if (mode === 'supabase') {
+    const { data, error } = await getSupabaseAdmin()
+      .from('orders')
+      .update({
+        payment_status: paymentStatus,
+        ...(status ? { status } : {}),
+      })
+      .eq('id', orderId)
+      .select()
+      .single();
+    if (error) throw error;
+    broadcastEvent('order.updated', data);
+    return data;
+  }
+
+  const db = await ensureLocalDb();
+  const idx = db.orders.findIndex((o) => o.id === orderId);
+  if (idx === -1) return null;
+  db.orders[idx] = { ...db.orders[idx], ...updates };
   await writeLocalDb(db);
   broadcastEvent('order.updated', db.orders[idx]);
   return db.orders[idx];
@@ -1150,12 +1197,69 @@ async function notifyTelegramAdmins(order) {
   ].filter((l) => l !== null);
 
   const text = lines.join('\n');
+  const replyMarkup = {
+    inline_keyboard: [
+      [
+        { text: '✅ Tasdiqlash', callback_data: `pay_approve:${order.id}` },
+        { text: '❌ Rad etish', callback_data: `pay_reject:${order.id}` },
+      ],
+    ],
+  };
+
+  // Parse inline base64 data URL into Blob if needed for Telegram sendPhoto
+  let dataUrlBlob = null;
+  let dataUrlExt = 'jpg';
+  if (order.receiptUrl?.startsWith('data:image/')) {
+    const match = order.receiptUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+    if (match) {
+      const mime = match[1];
+      const b64 = match[2];
+      dataUrlExt = mime.split('/')[1]?.replace('jpeg', 'jpg') || 'jpg';
+      dataUrlBlob = new Blob([Buffer.from(b64, 'base64')], { type: mime });
+    }
+  }
 
   const results = await Promise.all(
     uniqueAdminIds.map(async (chatId) => {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 8000);
+      const timer = setTimeout(() => controller.abort(), 12000);
       try {
+        // Prefer sendPhoto when receipt image exists
+        if (order.receiptUrl) {
+          let photoRes;
+          if (dataUrlBlob) {
+            const fd = new FormData();
+            fd.append('chat_id', chatId);
+            fd.append('photo', dataUrlBlob, `receipt-${order.id}.${dataUrlExt}`);
+            fd.append('caption', text.slice(0, 1020));
+            fd.append('parse_mode', 'HTML');
+            fd.append('reply_markup', JSON.stringify(replyMarkup));
+            photoRes = await fetch(`https://api.telegram.org/bot${token}/sendPhoto`, {
+              method: 'POST',
+              signal: controller.signal,
+              body: fd,
+            });
+          } else {
+            photoRes = await fetch(`https://api.telegram.org/bot${token}/sendPhoto`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              signal: controller.signal,
+              body: JSON.stringify({
+                chat_id: chatId,
+                photo: order.receiptUrl,
+                caption: text.slice(0, 1020),
+                parse_mode: 'HTML',
+                reply_markup: replyMarkup,
+              }),
+            });
+          }
+          const photoData = await photoRes.json().catch(() => ({}));
+          if (photoRes.ok && photoData.ok) {
+            return { chatId, ok: true };
+          }
+        }
+
+        // Fallback to sendMessage if sendPhoto fails or no receipt URL
         const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -1165,6 +1269,7 @@ async function notifyTelegramAdmins(order) {
             text,
             parse_mode: 'HTML',
             disable_web_page_preview: true,
+            reply_markup: replyMarkup,
           }),
         });
         const data = await res.json().catch(() => ({}));

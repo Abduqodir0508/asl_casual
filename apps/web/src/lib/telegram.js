@@ -5,6 +5,7 @@ import {
   deleteProduct,
   listOrders,
   updateOrderStatus,
+  updateOrderPayment,
   listUsers,
   listCategories,
 } from './db.js';
@@ -147,6 +148,15 @@ export const editMessageText = (chatId, messageId, text, extra = {}) =>
     text,
     parse_mode: 'HTML',
     disable_web_page_preview: true,
+    ...extra,
+  });
+
+export const editMessageCaption = (chatId, messageId, caption, extra = {}) =>
+  callTelegram('editMessageCaption', {
+    chat_id: chatId,
+    message_id: messageId,
+    caption,
+    parse_mode: 'HTML',
     ...extra,
   });
 
@@ -503,6 +513,66 @@ export async function handleTelegramUpdate(update) {
       await answerCallbackQuery(cq.id);
       await handleAdminPanel(chatId, true, fromId);
       return { handled: true, type: 'callback:admin' };
+    }
+
+    if (data.startsWith('pay_approve:') || data.startsWith('pay_reject:')) {
+      if (!admin) {
+        console.warn(`[TG:payment] Unauthorized payment review from user_id=${fromId}`);
+        await answerCallbackQuery(cq.id, '⛔ Ruxsat yo‘q', true);
+        return { handled: true, denied: true };
+      }
+
+      const isApprove = data.startsWith('pay_approve:');
+      const orderId = data.slice(isApprove ? 'pay_approve:'.length : 'pay_reject:'.length);
+      const updated = await updateOrderPayment(orderId, {
+        paymentStatus: isApprove ? 'paid' : 'rejected',
+        status: isApprove ? 'confirmed' : 'cancelled',
+      });
+
+      if (!updated) {
+        await answerCallbackQuery(cq.id, 'Buyurtma topilmadi', true);
+        return { handled: true, error: 'not_found' };
+      }
+
+      await answerCallbackQuery(
+        cq.id,
+        isApprove ? '✅ To‘lov tasdiqlandi!' : '❌ Chek rad etildi',
+        true
+      );
+
+      const statusBanner = isApprove
+        ? `\n\n✅ <b>TO‘LOV TASDIQLANDI (PAID)</b> — Admin tomonidan`
+        : `\n\n❌ <b>CHEK RAD ETILDI (REJECTED)</b> — Admin tomonidan`;
+
+      const originalText = cq.message?.caption || cq.message?.text || `Buyurtma: ${orderId}`;
+      const newContent = `${originalText}${statusBanner}`.slice(0, cq.message?.caption ? 1020 : 4000);
+
+      if (messageId) {
+        // Remove inline buttons so admin cannot click twice
+        if (cq.message?.caption !== undefined || cq.message?.photo) {
+          await editMessageCaption(chatId, messageId, newContent, {
+            reply_markup: { inline_keyboard: [] },
+          });
+        } else {
+          await editMessageText(chatId, messageId, newContent, {
+            reply_markup: { inline_keyboard: [] },
+          });
+        }
+      }
+
+      // Notify customer via Telegram if tg_user_id is attached
+      if (updated.tg_user_id) {
+        const customerMsg = isApprove
+          ? `✅ <b>To‘lovingiz tasdiqlandi!</b>\nBuyurtma <code>${esc(updated.id)}</code> tayyorlanmoqda.\n💰 Summa: <b>${esc(formatUZS(updated.total_uzs))}</b>\nXaridingiz uchun rahmat — <b>${esc(BRAND.name)}</b>!`
+          : `❌ <b>Chekingiz tasdiqlanmadi.</b>\nBuyurtma <code>${esc(updated.id)}</code> bo‘yicha to‘lov chekini tekshira olmadik.\nIltimos, to‘g‘ri chek yuboring yoki admin bilan bog‘laning: <b>${esc(BRAND.phone)}</b>.`;
+        await sendMessage(updated.tg_user_id, customerMsg);
+      }
+
+      return {
+        handled: true,
+        type: isApprove ? 'callback:pay_approve' : 'callback:pay_reject',
+        orderId,
+      };
     }
 
     if (data.startsWith('ord_status:')) {

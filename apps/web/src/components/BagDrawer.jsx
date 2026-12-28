@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import {
   X,
@@ -14,6 +14,12 @@ import {
   ShieldCheck,
   UserCheck,
   LogIn,
+  CreditCard,
+  Copy,
+  Check,
+  Upload,
+  ArrowLeft,
+  Loader2,
 } from 'lucide-react';
 import { formatUZS, resolveColorImage, isValidUzPhone, BRAND, t } from '@asl/shared';
 import { useTelegram } from './TelegramProvider';
@@ -33,6 +39,7 @@ export function BagDrawer({
   const { isMiniApp, tgUser, haptic } = useTelegram();
   const { user, token, isAuthenticated, openAuthModal, updateUserPhone } = useAuth();
 
+  const [step, setStep] = useState('details'); // 'details' | 'payment'
   const [guestName, setGuestName] = useState('');
   const [guestPhone, setGuestPhone] = useState('+998 ');
   const [editingPhone, setEditingPhone] = useState(false);
@@ -47,12 +54,39 @@ export function BagDrawer({
   const [telegramStatus, setTelegramStatus] = useState(null);
   const [consent, setConsent] = useState(true);
 
+  // Payment card config (loaded strictly from server env via /api/payment-config)
+  const [cardConfig, setCardConfig] = useState({
+    configured: false,
+    cardNumber: '',
+    cardHolder: '',
+    bankName: '',
+  });
+  const [copied, setCopied] = useState(false);
+
+  // Receipt upload state
+  const [receiptUrl, setReceiptUrl] = useState('');
+  const [receiptPreview, setReceiptPreview] = useState('');
+  const [receiptName, setReceiptName] = useState('');
+  const [uploadingReceipt, setUploadingReceipt] = useState(false);
+  const receiptInputRef = useRef(null);
+
   useEffect(() => {
     if (tgUser && !guestName) {
       const fullName = [tgUser.first_name, tgUser.last_name].filter(Boolean).join(' ');
       if (fullName) setGuestName(fullName);
     }
   }, [tgUser, guestName]);
+
+  // Fetch payment card config when drawer opens
+  useEffect(() => {
+    if (!open) return;
+    fetch('/api/payment-config', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((data) => {
+        if (data && typeof data === 'object') setCardConfig(data);
+      })
+      .catch(() => {});
+  }, [open]);
 
   // Lock background body scroll cleanly when drawer is open (restores exact scrollY without jumping)
   useEffect(() => {
@@ -92,7 +126,11 @@ export function BagDrawer({
     0
   );
 
-  const handleCheckout = async (e) => {
+  const hasSavedPhone = Boolean(user?.phone && user.phone.replace(/\D/g, '').length >= 9);
+  const effectivePhone = hasSavedPhone && !editingPhone ? user.phone : guestPhone.trim();
+
+  // Step 1 -> Step 2 validation
+  const handleProceedToPayment = (e) => {
     e.preventDefault();
     if (items.length === 0) return;
 
@@ -105,8 +143,6 @@ export function BagDrawer({
     setAddressError(null);
     setPhoneError(null);
 
-    const hasSavedPhone = Boolean(user?.phone && user.phone.replace(/\D/g, '').length >= 9);
-    const effectivePhone = hasSavedPhone && !editingPhone ? user.phone : guestPhone.trim();
     if (!isValidUzPhone(effectivePhone)) {
       setPhoneError(
         lang === 'ru'
@@ -119,8 +155,7 @@ export function BagDrawer({
 
     const trimmedAddress = address.trim();
     if (!trimmedAddress || trimmedAddress.length < 5) {
-      const msg = t(lang, 'addressRequiredError');
-      setAddressError(msg);
+      setAddressError(t(lang, 'addressRequiredError'));
       haptic('error');
       return;
     }
@@ -135,6 +170,79 @@ export function BagDrawer({
       return;
     }
 
+    setStep('payment');
+  };
+
+  const handleCopyCard = async () => {
+    const raw = (cardConfig.cardNumber || '').replace(/\s+/g, '');
+    if (!raw) return;
+    try {
+      await navigator.clipboard.writeText(raw);
+      setCopied(true);
+      haptic('success');
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Fallback for older webviews
+      const ta = document.createElement('textarea');
+      ta.value = raw;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    }
+  };
+
+  const handleReceiptSelect = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setError(null);
+    const allowed = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp'];
+    if (!allowed.includes(file.type.toLowerCase())) {
+      setError('Faqat PNG, JPG yoki WEBP formatidagi chek rasmini yuklang.');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setError('Chek rasmi 5 MB dan oshmasligi kerak.');
+      return;
+    }
+
+    setUploadingReceipt(true);
+    setReceiptName(file.name);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      const res = await fetch('/api/upload/receipt', { method: 'POST', body: fd });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Chek yuklanmadi');
+      setReceiptUrl(data.receiptUrl);
+      setReceiptPreview(data.receiptUrl);
+      haptic('success');
+    } catch (err) {
+      setError(err.message);
+      setReceiptUrl('');
+      setReceiptPreview('');
+    } finally {
+      setUploadingReceipt(false);
+      if (receiptInputRef.current) receiptInputRef.current.value = '';
+    }
+  };
+
+  // Final order submission (STRICTLY requires card_transfer + uploaded receiptUrl)
+  const handleFinalSubmit = async () => {
+    if (!receiptUrl) {
+      setError(
+        lang === 'ru'
+          ? 'Пожалуйста, загрузите скриншот/фото чека об оплате.'
+          : 'Iltimos, to‘lov chekini (skrinshot yoki rasm) yuklang.'
+      );
+      haptic('error');
+      return;
+    }
+
+    setError(null);
     setSubmitting(true);
 
     try {
@@ -148,9 +256,11 @@ export function BagDrawer({
           source: isMiniApp ? 'miniapp' : 'web',
           customer_name: user?.name || guestName,
           phone: effectivePhone,
-          address: trimmedAddress,
+          address: address.trim(),
           coordinates,
           notes,
+          paymentMethod: 'card_transfer',
+          receiptUrl,
           tg_user_id: tgUser?.id || null,
           tg_username: tgUser?.username || null,
           items: items.map((i) => ({
@@ -165,7 +275,7 @@ export function BagDrawer({
       });
 
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Order failed');
+      if (!res.ok) throw new Error(data.error || 'Buyurtma yuborilmadi');
 
       haptic('success');
       if (effectivePhone && effectivePhone !== user?.phone) {
@@ -177,6 +287,10 @@ export function BagDrawer({
       setAddress('');
       setCoordinates(null);
       setNotes('');
+      setReceiptUrl('');
+      setReceiptPreview('');
+      setReceiptName('');
+      setStep('details');
       onClearBag?.();
     } catch (err) {
       haptic('error');
@@ -186,11 +300,19 @@ export function BagDrawer({
     }
   };
 
+  const resetAndClose = () => {
+    setCreatedOrder(null);
+    setTelegramStatus(null);
+    setStep('details');
+    setError(null);
+    onClose();
+  };
+
   const buildTelegramMessage = () => {
     const lines = [
       `Assalomu alaykum! ASL CASUAL buyurtma:`,
       user?.name ? `Mijoz: ${user.name}` : null,
-      user?.phone ? `Telefon: ${user.phone}` : null,
+      effectivePhone ? `Telefon: ${effectivePhone}` : null,
       ``,
       ...items.map(
         (i) =>
@@ -218,40 +340,60 @@ export function BagDrawer({
     <div className="fixed inset-0 z-[70] flex justify-end overscroll-contain">
       <div
         className="absolute inset-0 bg-black/65 backdrop-blur-sm"
-        onClick={() => {
-          setCreatedOrder(null);
-          setTelegramStatus(null);
-          onClose();
-        }}
+        onClick={resetAndClose}
       />
 
       <aside className="relative z-10 w-full max-w-md bg-obsidian border-l border-slateBorder h-[100dvh] max-h-[100dvh] flex flex-col overflow-hidden shadow-monolith">
         {/* Fixed Header */}
         <div className="shrink-0 px-4 py-3.5 sm:px-6 sm:py-5 border-b border-slateBorder bg-obsidian flex items-center justify-between gap-3">
-          <div>
-            <h2 className="font-serif text-2xl text-offwhite leading-tight">{t(lang, 'bag')}</h2>
-            <p className="text-[11px] uppercase tracking-[0.14em] text-mist/55 tabular-nums">
-              {lang === 'ru' ? `${totalQty} товар(а)` : `${totalQty} ta mahsulot`}
-            </p>
+          <div className="flex items-center gap-2.5">
+            {step === 'payment' && !createdOrder && (
+              <button
+                type="button"
+                onClick={() => {
+                  setStep('details');
+                  setError(null);
+                }}
+                className="w-9 h-9 rounded-full border border-slateBorder flex items-center justify-center text-mist hover:text-offwhite hover:border-stone transition-colors shrink-0"
+                aria-label="Orqaga"
+              >
+                <ArrowLeft className="w-4 h-4" />
+              </button>
+            )}
+            <div>
+              <h2 className="font-serif text-2xl text-offwhite leading-tight">
+                {step === 'payment' && !createdOrder
+                  ? lang === 'ru'
+                    ? 'Оплата картой'
+                    : 'Karta orqali to‘lov'
+                  : t(lang, 'bag')}
+              </h2>
+              <p className="text-[11px] uppercase tracking-[0.14em] text-meta tabular-nums">
+                {step === 'payment' && !createdOrder
+                  ? lang === 'ru'
+                    ? 'Перевод и загрузка чека'
+                    : 'O‘tkazma va chek yuklash'
+                  : lang === 'ru'
+                  ? `${totalQty} товар(а)`
+                  : `${totalQty} ta mahsulot`}
+              </p>
+            </div>
           </div>
+
           <div className="flex items-center gap-2 shrink-0">
-            {items.length > 0 && !createdOrder && (
+            {step === 'details' && items.length > 0 && !createdOrder && (
               <button
                 type="button"
                 onClick={() => onClearBag?.()}
-                className="h-9 px-3 rounded-full border border-slateBorder text-[10px] uppercase tracking-[0.12em] text-mist/65 hover:text-red-300 hover:border-red-900/50 transition-colors"
+                className="h-9 px-3 rounded-full border border-slateBorder text-[10px] uppercase tracking-[0.12em] text-mist hover:text-red-500 hover:border-red-500/40 transition-colors"
               >
                 {lang === 'ru' ? 'Очистить' : 'Tozalash'}
               </button>
             )}
             <button
               type="button"
-              onClick={() => {
-                setCreatedOrder(null);
-                setTelegramStatus(null);
-                onClose();
-              }}
-              className="w-10 h-10 rounded-full border border-slateBorder flex items-center justify-center text-mist hover:text-offwhite hover:border-stone/50 transition-colors shrink-0"
+              onClick={resetAndClose}
+              className="w-10 h-10 rounded-full border border-slateBorder flex items-center justify-center text-mist hover:text-offwhite hover:border-stone transition-colors shrink-0"
               aria-label="Yopish"
             >
               <X className="w-4 h-4" />
@@ -259,61 +401,202 @@ export function BagDrawer({
           </div>
         </div>
 
-        {/* Isolated Scrollable Body (iOS Safari / Telegram WebView safe) */}
+        {/* Isolated Scrollable Body */}
         <div
           className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5 space-y-5"
           style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-y' }}
         >
           {createdOrder ? (
-            <div className="h-full flex flex-col items-center justify-center text-center py-10">
-              <div className="w-14 h-14 rounded-full bg-stone/15 border border-stone/40 flex items-center justify-center mb-5">
+            <div className="h-full flex flex-col items-center justify-center text-center py-8">
+              <div className="w-14 h-14 rounded-full bg-goldSoft border border-stone/50 flex items-center justify-center mb-5">
                 <CheckCircle2 className="w-7 h-7 text-stone" />
               </div>
               <h3 className="font-serif text-3xl text-offwhite mb-2">
-                {t(lang, 'orderSuccessTitle')}
+                Buyurtmangiz qabul qilindi!
               </h3>
-              <p className="text-sm text-mist/70 max-w-xs mb-6 leading-relaxed">
-                {t(lang, 'orderSuccessSub', { id: createdOrder.id })}
+              <p className="text-sm text-mist max-w-xs mb-6 leading-relaxed">
+                Chek tekshirilmoqda, tez orada tasdiqlanadi.
               </p>
-              <div className="w-full bg-charcoal border border-slateBorder rounded-xl p-4 text-left mb-6 space-y-1.5">
-                <div className="flex justify-between text-xs text-mist/60">
+              <div className="w-full bg-charcoal border border-slateBorder rounded-xl p-4 text-left mb-6 space-y-2">
+                <div className="flex justify-between text-xs text-meta">
                   <span>{lang === 'ru' ? 'ID заказа' : 'Buyurtma ID'}</span>
-                  <span className="font-mono text-offwhite">{createdOrder.id}</span>
+                  <span className="font-mono font-semibold text-offwhite">{createdOrder.id}</span>
+                </div>
+                <div className="flex justify-between text-xs text-meta">
+                  <span>{lang === 'ru' ? 'Статус оплаты' : 'To‘lov holati'}</span>
+                  <span className="px-2 py-0.5 rounded-full bg-goldSoft border border-stone/40 text-stoneDark dark:text-stone font-semibold">
+                    Kutilmoqda
+                  </span>
                 </div>
                 {createdOrder.address && (
-                  <div className="flex justify-between gap-3 text-xs text-mist/60">
+                  <div className="flex justify-between gap-3 text-xs text-meta">
                     <span className="shrink-0">Manzil</span>
                     <span className="text-right text-offwhite truncate">{createdOrder.address}</span>
                   </div>
                 )}
-                <div className="flex justify-between text-sm text-offwhite font-semibold tabular-nums pt-1 border-t border-slateBorder/60">
+                <div className="flex justify-between text-sm text-offwhite font-semibold tabular-nums pt-2 border-t border-slateBorder">
                   <span>{t(lang, 'subtotal')}</span>
                   <span>{formatUZS(createdOrder.total_uzs, lang)}</span>
                 </div>
               </div>
               {telegramStatus && !telegramStatus.ok && (
-                <div className="w-full mb-4 px-3.5 py-2.5 rounded-xl bg-amber-950/35 border border-amber-800/50 text-[11px] text-amber-200 text-left space-y-1">
+                <div className="w-full mb-4 px-3.5 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/40 text-[11px] text-amber-800 dark:text-amber-200 text-left space-y-1">
                   <p className="font-semibold">
-                    {lang === 'ru'
-                      ? 'Заказ сохранён, но уведомление в Telegram не отправлено'
-                      : 'Buyurtma bazaga saqlandi, lekin Telegram’ga xabar yuborilmadi'}
+                    Buyurtma bazaga saqlandi, lekin Telegram’ga xabar yuborilmadi.
                   </p>
-                  {telegramStatus.reason && (
-                    <p className="opacity-80">{telegramStatus.reason}</p>
-                  )}
+                  {telegramStatus.reason && <p className="opacity-80">{telegramStatus.reason}</p>}
                 </div>
               )}
-              <button
-                type="button"
-                onClick={() => {
-                  setCreatedOrder(null);
-                  setTelegramStatus(null);
-                  onClose();
-                }}
-                className="px-7 py-3 rounded-xl bg-stone text-obsidian text-xs font-semibold uppercase tracking-[0.18em] hover:bg-offwhite transition-colors"
-              >
-                {t(lang, 'continueShopping')}
-              </button>
+              <div className="flex flex-col w-full gap-2.5">
+                <Link
+                  href="/profile"
+                  onClick={resetAndClose}
+                  className="w-full min-h-[46px] rounded-xl bg-ctaBg text-ctaText border border-ctaBg hover:border-stone text-xs font-bold uppercase tracking-[0.16em] flex items-center justify-center transition-all"
+                >
+                  Buyurtmalarimni ko‘rish
+                </Link>
+                <button
+                  type="button"
+                  onClick={resetAndClose}
+                  className="w-full min-h-[42px] rounded-xl bg-charcoal border border-slateBorder text-offwhite text-xs font-semibold uppercase tracking-[0.14em] hover:border-stone transition-colors"
+                >
+                  {t(lang, 'continueShopping')}
+                </button>
+              </div>
+            </div>
+          ) : step === 'payment' ? (
+            /* STEP 2: CARD TRANSFER ONLY + MANDATORY RECEIPT UPLOAD */
+            <div className="space-y-4">
+              {/* Total to pay */}
+              <div className="bg-charcoal border border-stone/50 rounded-2xl p-4 text-center">
+                <p className="text-[10px] uppercase tracking-[0.22em] text-meta mb-1">
+                  {lang === 'ru' ? 'Сумма к оплате переводом' : 'Karta orqali to‘lanadigan summa'}
+                </p>
+                <p className="font-serif text-3xl text-offwhite font-semibold">
+                  <AnimatedPrice value={subtotal} lang={lang} />
+                </p>
+                <p className="text-[11px] text-stoneDark dark:text-stone mt-1 font-medium">
+                  Faqat karta orqali to‘lov (naqd to‘lov mavjud emas)
+                </p>
+              </div>
+
+              {/* Card Details (loaded from env via /api/payment-config) */}
+              <div className="bg-charcoal border border-slateBorder rounded-2xl p-4 space-y-3">
+                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-offwhite">
+                  <CreditCard className="w-4 h-4 text-stone" />
+                  <span>{lang === 'ru' ? 'Реквизиты карты' : 'Karta ma’lumotlari'}</span>
+                </div>
+
+                {cardConfig.configured ? (
+                  <>
+                    <div className="p-3.5 rounded-xl bg-obsidian border border-slateBorder flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-[10px] uppercase tracking-wider text-meta">
+                          {cardConfig.bankName || 'Bank kartasi'}
+                        </p>
+                        <p className="font-mono text-lg font-bold text-offwhite tracking-wider tabular-nums">
+                          {cardConfig.cardNumber}
+                        </p>
+                        {cardConfig.cardHolder && (
+                          <p className="text-xs text-mist mt-0.5 uppercase">
+                            {cardConfig.cardHolder}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={handleCopyCard}
+                      className="w-full min-h-[44px] px-4 rounded-xl bg-goldSoft border border-stone/50 text-offwhite text-xs font-semibold flex items-center justify-center gap-2 hover:border-stone transition-colors"
+                    >
+                      {copied ? (
+                        <>
+                          <Check className="w-4 h-4 text-stone" />
+                          <span>Nusxalandi!</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-4 h-4 text-stone" />
+                          <span>Karta raqamini nusxalash</span>
+                        </>
+                      )}
+                    </button>
+                  </>
+                ) : (
+                  <p className="text-xs text-red-600 dark:text-red-300 bg-red-500/10 border border-red-500/30 rounded-xl p-3">
+                    Karta ma’lumotlari hali serverda sozlanmagan (PAYMENT_CARD_NUMBER / PAYMENT_CARD_HOLDER / PAYMENT_BANK_NAME).
+                  </p>
+                )}
+              </div>
+
+              {/* Mandatory Receipt Upload */}
+              <div className="bg-charcoal border border-slateBorder rounded-2xl p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-semibold uppercase tracking-[0.14em] text-offwhite">
+                    To‘lov cheki (majburiy) *
+                  </p>
+                  <span className="text-[10px] text-meta">PNG / JPG / WEBP • ≤ 5 MB</span>
+                </div>
+
+                <input
+                  ref={receiptInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  onChange={handleReceiptSelect}
+                  className="hidden"
+                  id="receipt-upload-input"
+                />
+
+                {receiptPreview ? (
+                  <div className="space-y-2.5">
+                    <div className="relative rounded-xl overflow-hidden border border-stone/50 bg-obsidian">
+                      <img
+                        src={receiptPreview}
+                        alt="To‘lov cheki"
+                        className="w-full max-h-56 object-contain"
+                      />
+                    </div>
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="text-mist truncate">{receiptName || 'Chek yuklandi'}</span>
+                      <label
+                        htmlFor="receipt-upload-input"
+                        className="text-stoneDark dark:text-stone font-semibold underline cursor-pointer shrink-0"
+                      >
+                        Almashtirish
+                      </label>
+                    </div>
+                  </div>
+                ) : (
+                  <label
+                    htmlFor="receipt-upload-input"
+                    className="w-full min-h-[112px] rounded-xl border-2 border-dashed border-slateBorder hover:border-stone bg-obsidian flex flex-col items-center justify-center gap-2 p-4 cursor-pointer transition-colors text-center"
+                  >
+                    {uploadingReceipt ? (
+                      <>
+                        <Loader2 className="w-6 h-6 text-stone animate-spin" />
+                        <span className="text-xs text-mist">Chek yuklanmoqda...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Upload className="w-6 h-6 text-stone" />
+                        <span className="text-xs font-semibold text-offwhite">
+                          Chek skrinshotini yoki rasmini yuklang
+                        </span>
+                        <span className="text-[10px] text-meta">
+                          Cheksiz buyurtma yuborib bo‘lmaydi
+                        </span>
+                      </>
+                    )}
+                  </label>
+                )}
+              </div>
+
+              {error && (
+                <p className="text-xs text-red-700 dark:text-red-300 bg-red-500/10 border border-red-500/35 rounded-lg px-3 py-2">
+                  {error}
+                </p>
+              )}
             </div>
           ) : items.length === 0 ? (
             <div className="h-full flex flex-col items-center justify-center text-center py-16">
@@ -321,24 +604,24 @@ export function BagDrawer({
               <h3 className="font-serif text-2xl text-offwhite mb-1">
                 {t(lang, 'emptyBag')}
               </h3>
-              <p className="text-xs text-mist/55 max-w-[220px]">
+              <p className="text-xs text-meta max-w-[220px]">
                 {t(lang, 'emptyBagSub')}
               </p>
             </div>
           ) : (
+            /* STEP 1: ITEMS + PROFILE/PHONE + ADDRESS/MAP */
             <>
-              {/* Bag Items */}
               <div className="space-y-3">
                 {items.map((item) => (
                   <div
                     key={item.key}
                     className="flex gap-3.5 bg-charcoal border border-slateBorder rounded-xl p-3"
                   >
-                    <div className="w-16 h-20 rounded-lg overflow-hidden bg-black shrink-0 border border-slateBorder/70">
+                    <div className="w-16 h-20 rounded-lg overflow-hidden bg-graphite shrink-0 border border-slateBorder">
                       <img
                         src={item.image || resolveColorImage(item.product, item.color)}
                         alt={`${item.product.title} — ${item.color}`}
-                        className="w-full h-full object-contain"
+                        className="w-full h-full object-cover"
                       />
                     </div>
                     <div className="flex-1 min-w-0 flex flex-col justify-between">
@@ -347,14 +630,14 @@ export function BagDrawer({
                           <h4 className="font-serif text-base text-offwhite truncate">
                             {item.product.title}
                           </h4>
-                          <p className="text-[11px] text-mist/55">
+                          <p className="text-[11px] text-meta">
                             {item.size} • {item.color}
                           </p>
                         </div>
                         <button
                           type="button"
                           onClick={() => onRemoveItem(item.key)}
-                          className="text-mist/40 hover:text-red-300 transition-colors p-1"
+                          className="text-meta hover:text-red-500 transition-colors p-1"
                           aria-label="Remove item"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -366,7 +649,7 @@ export function BagDrawer({
                           <button
                             type="button"
                             onClick={() => onUpdateQty(item.key, item.qty - 1)}
-                            className="text-mist/70 hover:text-offwhite"
+                            className="text-mist hover:text-offwhite"
                             aria-label="Decrease"
                           >
                             <Minus className="w-3 h-3" />
@@ -377,7 +660,7 @@ export function BagDrawer({
                           <button
                             type="button"
                             onClick={() => onUpdateQty(item.key, item.qty + 1)}
-                            className="text-mist/70 hover:text-offwhite"
+                            className="text-mist hover:text-offwhite"
                             aria-label="Increase"
                           >
                             <Plus className="w-3 h-3" />
@@ -392,27 +675,25 @@ export function BagDrawer({
                 ))}
               </div>
 
-              {/* Profile-Driven Checkout Form */}
               <form
                 id="asl-checkout-form"
-                onSubmit={handleCheckout}
+                onSubmit={handleProceedToPayment}
                 className="space-y-4 pt-4 border-t border-slateBorder"
               >
                 <div>
                   <h3 className="font-serif text-xl text-offwhite">
                     {t(lang, 'checkoutTitle')}
                   </h3>
-                  <p className="text-[11px] text-mist/55">
-                    {t(lang, 'checkoutSubtitle')}
+                  <p className="text-[11px] text-meta">
+                    To‘lov turi: <strong className="text-offwhite">Karta orqali o‘tkazma</strong> (chek bilan)
                   </p>
                 </div>
 
-                {/* Logged-in Profile Badge + One-Time Google Phone Input */}
                 {isAuthenticated && user ? (
-                  <div className="bg-charcoal border border-[#C5A059]/45 rounded-xl p-3.5 space-y-3">
+                  <div className="bg-charcoal border border-stone/45 rounded-xl p-3.5 space-y-3">
                     <div className="flex items-start gap-3">
-                      <div className="w-9 h-9 rounded-lg bg-[rgba(197,160,89,0.14)] border border-[#C5A059]/40 flex items-center justify-center shrink-0">
-                        <UserCheck className="w-4 h-4 text-[#A8843E]" />
+                      <div className="w-9 h-9 rounded-lg bg-goldSoft border border-stone/40 flex items-center justify-center shrink-0">
+                        <UserCheck className="w-4 h-4 text-stoneDark dark:text-stone" />
                       </div>
                       <div className="min-w-0 flex-1">
                         <p className="text-sm font-semibold text-offwhite truncate">
@@ -436,9 +717,7 @@ export function BagDrawer({
                           </div>
                         ) : (
                           <p className="text-[10px] text-meta mt-0.5">
-                            {lang === 'ru'
-                              ? 'Введите телефон один раз — сохраним в профиль'
-                              : 'Telefon raqamingizni 1 marta kiriting — profilga saqlanadi'}
+                            Telefon raqamingizni 1 marta kiriting — profilga saqlanadi
                           </p>
                         )}
                       </div>
@@ -474,16 +753,15 @@ export function BagDrawer({
                     <LogIn className="w-4 h-4 text-stone shrink-0" />
                     <div className="min-w-0">
                       <p className="text-xs font-semibold text-offwhite">
-                        {lang === 'ru' ? 'Войдите для оформления' : 'Rasmiylashtirish uchun tizimga kiring'}
+                        Rasmiylashtirish uchun tizimga kiring
                       </p>
-                      <p className="text-[10px] text-mist/55">
-                        {lang === 'ru' ? 'Имя и телефон подтянутся из профиля' : 'Ism va telefon profilingizdan olinadi'}
+                      <p className="text-[10px] text-meta">
+                        Ism va telefon profilingizdan olinadi
                       </p>
                     </div>
                   </button>
                 )}
 
-                {/* Mandatory Delivery Address + Dark Toshkent Map Picker */}
                 <ToshkentMapPicker
                   address={address}
                   onAddressChange={(val) => {
@@ -501,11 +779,11 @@ export function BagDrawer({
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder={t(lang, 'customerNotes')}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-charcoal border border-slateBorder text-sm text-offwhite placeholder:text-mist/35 focus:outline-none focus:border-stone resize-none"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-charcoal border border-slateBorder text-sm text-offwhite placeholder:text-meta/70 focus:outline-none focus:border-stone resize-none"
                 />
 
                 {error && (
-                  <p className="text-xs text-red-300 bg-red-950/40 border border-red-900/50 rounded-lg px-3 py-2">
+                  <p className="text-xs text-red-700 dark:text-red-300 bg-red-500/10 border border-red-500/35 rounded-lg px-3 py-2">
                     {error}
                   </p>
                 )}
@@ -514,11 +792,11 @@ export function BagDrawer({
           )}
         </div>
 
-        {/* Fixed Footer — Always anchored at bottom inside drawer */}
+        {/* Fixed Footer */}
         {!createdOrder && (
           <div className="shrink-0 px-4 pt-3.5 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:p-6 border-t border-slateBorder bg-charcoal space-y-3">
             <div className="flex items-center justify-between">
-              <span className="text-xs uppercase tracking-[0.18em] text-mist/60">
+              <span className="text-xs uppercase tracking-[0.18em] text-meta">
                 {t(lang, 'subtotal')}
               </span>
               <span className="text-xl font-semibold text-offwhite">
@@ -526,9 +804,9 @@ export function BagDrawer({
               </span>
             </div>
 
-            {items.length > 0 && (
+            {items.length > 0 && step === 'details' && (
               <>
-                <label className="flex items-start gap-2 text-[10px] text-mist/70 cursor-pointer leading-snug">
+                <label className="flex items-start gap-2 text-[10px] text-mist cursor-pointer leading-snug">
                   <input
                     type="checkbox"
                     checked={consent}
@@ -537,11 +815,11 @@ export function BagDrawer({
                   />
                   <span>
                     Men{' '}
-                    <Link href="/privacy-policy" onClick={onClose} className="text-stone underline">
+                    <Link href="/privacy-policy" onClick={resetAndClose} className="text-stoneDark dark:text-stone underline">
                       Maxfiylik siyosati
                     </Link>{' '}
                     va{' '}
-                    <Link href="/privacy-policy#oferta" onClick={onClose} className="text-stone underline">
+                    <Link href="/privacy-policy#oferta" onClick={resetAndClose} className="text-stoneDark dark:text-stone underline">
                       Ommaviy oferta
                     </Link>{' '}
                     shartlariga roziman.
@@ -551,43 +829,54 @@ export function BagDrawer({
                 <button
                   type="submit"
                   form="asl-checkout-form"
-                  disabled={submitting || !consent}
+                  disabled={!consent}
                   className="w-full min-h-[48px] rounded-xl bg-ctaBg text-ctaText border border-ctaBg hover:border-stone text-xs font-bold uppercase tracking-[0.16em] transition-all disabled:opacity-50"
                 >
-                  {submitting ? '...' : t(lang, 'placeOrder')}
+                  {t(lang, 'placeOrder')}
                 </button>
 
-                {/* Security & Privacy Policy Badge directly under BUYURTMA BERISH */}
                 <Link
                   href="/privacy-policy"
-                  onClick={onClose}
-                  className="flex items-center justify-center gap-1.5 text-[10px] text-mist/60 hover:text-stone transition-colors text-center leading-snug"
+                  onClick={resetAndClose}
+                  className="flex items-center justify-center gap-1.5 text-[10px] text-meta hover:text-stone transition-colors text-center leading-snug"
                 >
                   <ShieldCheck className="w-3.5 h-3.5 text-stone shrink-0" />
                   <span>
                     {t(lang, 'secureCheckoutBadge')} | {t(lang, 'privacyAndTerms')}
                   </span>
                 </Link>
+              </>
+            )}
 
-                <div className="grid grid-cols-2 gap-2 pt-1">
+            {items.length > 0 && step === 'payment' && (
+              <div className="space-y-2">
+                <button
+                  type="button"
+                  disabled={submitting || uploadingReceipt || !receiptUrl}
+                  onClick={handleFinalSubmit}
+                  className="w-full min-h-[48px] rounded-xl bg-ctaBg text-ctaText border border-ctaBg hover:border-stone text-xs font-bold uppercase tracking-[0.16em] transition-all disabled:opacity-45 disabled:cursor-not-allowed"
+                >
+                  {submitting ? 'Yuborilmoqda...' : 'Chekni yuborish va tasdiqlash'}
+                </button>
+                <div className="grid grid-cols-2 gap-2">
                   <a
                     href={buildTelegramMessage()}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="h-10 rounded-xl bg-obsidian border border-slateBorder text-mist text-[11px] font-medium flex items-center justify-center gap-1.5 hover:border-stone/50 hover:text-offwhite transition-colors"
+                    className="h-9 rounded-xl bg-obsidian border border-slateBorder text-mist text-[10px] font-medium flex items-center justify-center gap-1.5 hover:border-stone hover:text-offwhite transition-colors"
                   >
-                    <Send className="w-3.5 h-3.5 text-stone" />
-                    {t(lang, 'orderViaTelegram')}
+                    <Send className="w-3 h-3 text-stone" />
+                    Telegram
                   </a>
                   <a
                     href={`tel:${BRAND.phoneRaw}`}
-                    className="h-10 rounded-xl bg-obsidian border border-slateBorder text-mist text-[11px] font-medium flex items-center justify-center gap-1.5 hover:border-stone/50 hover:text-offwhite transition-colors"
+                    className="h-9 rounded-xl bg-obsidian border border-slateBorder text-mist text-[10px] font-medium flex items-center justify-center gap-1.5 hover:border-stone hover:text-offwhite transition-colors"
                   >
-                    <Phone className="w-3.5 h-3.5 text-stone" />
-                    {t(lang, 'callAdmin')}
+                    <Phone className="w-3 h-3 text-stone" />
+                    Qo‘ng‘iroq
                   </a>
                 </div>
-              </>
+              </div>
             )}
           </div>
         )}
